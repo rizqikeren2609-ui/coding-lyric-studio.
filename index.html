@@ -1605,5 +1605,105 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
 
 })();
 </script>
+<script>
+(() => {
+  const menu = document.getElementById('theme');
+  const old = menu.querySelector('option[value="hacker"]');
+
+  if (!old) return;
+
+  // Aurora Code V6.2
+  themes.aurora = {
+    bg: '#090b19',
+    panel: '#101629',
+    tab: '#202944',
+    text: '#e8efff',
+    keyword: '#c49aff',
+    fn: '#ffd5a0',
+    str: '#83f6df',
+    punct: '#b4c9ff',
+    accent: '#93e8ff',
+    accent2: '#aa86ff'
+  };
+
+  // Replace Hacker Mode
+  old.value = 'aurora';
+  old.textContent = 'Aurora Code · Dreamy Neon';
+
+  menu.dispatchEvent(new Event('change'));
+
+  const originalGlow = glow;
+
+  glow = function(x,y,r,color,a){
+
+    originalGlow(x,y,r,color,a);
+
+    if (
+      menu.value !== 'aurora' ||
+      x !== W*.76 ||
+      y !== H*.38
+    ) return;
+
+    ctx.save();
+
+    ctx.globalCompositeOperation = 'screen';
+
+    const strength = val('glow')/100;
+    const u = Math.min(W,H);
+
+    // Animated aurora waves
+    for(let k=0;k<3;k++){
+
+      const y0 = H*(.25+k*.20);
+
+      const sway =
+        Math.sin(t*.33+k*1.7)*u*.09;
+
+      const ribbon =
+        ctx.createLinearGradient(0,0,W,H);
+
+      const opacity =
+        (.07+.12*energy+.07*pulse)*strength;
+
+      ribbon.addColorStop(
+        0,'rgba(147,232,255,0)'
+      );
+
+      ribbon.addColorStop(
+        .35,rgba('#93e8ff',opacity)
+      );
+
+      ribbon.addColorStop(
+        .70,rgba('#aa86ff',opacity)
+      );
+
+      ribbon.addColorStop(
+        1,'rgba(170,134,255,0)'
+      );
+
+      ctx.strokeStyle = ribbon;
+      ctx.lineWidth = u*(.06+k*.018);
+      ctx.lineCap = 'round';
+
+      ctx.beginPath();
+
+      ctx.moveTo(
+        -W*.12,y0+sway
+      );
+
+      ctx.bezierCurveTo(
+        W*.26,y0-u*.28+sway,
+        W*.65,y0+u*.22-sway,
+        W*1.12,y0-u*.16
+      );
+
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  };
+
+})();
+</script>
 </body>
 </html>
