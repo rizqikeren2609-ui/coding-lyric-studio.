@@ -1705,5 +1705,485 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
 
 })();
 </script>
+
+<script>
+(() => {
+  const menu = $('theme');
+
+  if ($('chatStyle')) return;
+
+  menu.add(new Option(
+    'Social Chat · Message Lyrics',
+    'social'
+  ));
+
+  themes.social = {
+    ...themes.macro,
+    bg:'#000000'
+  };
+
+  // Pengaturan Social Chat
+  const panel = document.createElement('div');
+
+  panel.hidden = true;
+
+  panel.innerHTML = `
+    <label>Chat style</label>
+    <select id="chatStyle">
+      <option value="auto">Auto Mix</option>
+      <option value="0">Gradient DM</option>
+      <option value="1">Blue Message</option>
+      <option value="2">Social Post</option>
+      <option value="3">Dark Chat</option>
+      <option value="4">Green Message</option>
+      <option value="5">Light Notification</option>
+    </select>
+
+    <label>Bubble size
+      <output id="chatSizeVal">100%</output>
+    </label>
+
+    <input type="range" id="chatSize"
+      min="60" max="160" value="100">
+
+    <label>Nama pengirim</label>
+
+    <input id="chatName"
+      value="music" maxlength="24">
+
+    <label>
+      <input type="checkbox"
+        id="chatMeta" checked>
+      Reaction &amp; status pesan
+    </label>
+  `;
+
+  menu.after(panel);
+
+  const update=()=>{
+    panel.hidden=menu.value!=='social';
+  };
+
+  menu.addEventListener('change',update);
+
+  $('chatSize').oninput=()=>{
+    $('chatSizeVal').textContent=
+      $('chatSize').value+'%';
+  };
+
+  update();
+
+  const smooth=x=>{
+    x=clamp(x);
+    return x*x*(3-2*x);
+  };
+
+  const colors=[
+    '#7550ef',
+    '#168bfa',
+    '#fafafa',
+    '#292a30',
+    '#d9f7cf',
+    '#ffffff'
+  ];
+
+  function rounded(x,y,w,h,r,fill){
+
+    ctx.beginPath();
+
+    ctx.roundRect(
+      x,y,w,h,
+      Math.min(r,h/2,w/2)
+    );
+
+    ctx.fillStyle=fill;
+    ctx.fill();
+  }
+
+  function drawChat(t,e,b,beat,G,Z,S,Q){
+
+    const u=Math.min(W,H);
+
+    rect(0,0,W,H,'#000000');
+
+    let i=rows.findIndex(r=>r.at>t)-1;
+
+    if(i===-2)i=rows.length-1;
+
+    const r=rows[i];
+
+    if(!r||!r.text.trim())return;
+
+    const dt=Math.max(0,t-r.at);
+
+    const span=Math.max(
+      .15,
+      (rows[i+1]?.at??duration())-r.at
+    );
+
+    const typing=Math.max(
+      .12,span*val('speed')/100
+    );
+
+    // Word-by-word animation
+    const words=r.text.trim().split(/\s+/);
+
+    const n=Math.min(
+      words.length,
+      1+Math.floor(dt/typing*words.length)
+    );
+
+    const visible=
+      words.slice(0,n).join(' ');
+
+    // Automatic style switching
+    const style=$('chatStyle').value;
+
+    const section=Math.floor(dt/2.0);
+
+    const k=style==='auto'
+      ?(i+section)%6
+      :Number(style);
+
+    const card=k===2||k===5;
+
+    const meta=$('chatMeta').checked;
+
+    const size=clamp(
+      val('font')*1.18*
+      val('chatSize')/100,
+      16,u*.11
+    );
+
+    const pad=size*.66;
+
+    const maxText=W*.80-pad*2;
+
+    ctx.font=`500 ${size}px system-ui, sans-serif`;
+
+    // Automatic text wrapping
+    const lines=[];
+
+    let current='';
+
+    for(const word of visible.split(' ')){
+
+      if(ctx.measureText(
+        current?current+' '+word:word
+      ).width<=maxText){
+
+        current=current
+          ?current+' '+word
+          :word;
+
+      }else{
+
+        if(current)lines.push(current);
+
+        current='';
+
+        for(const ch of word){
+
+          if(
+            current&&
+            ctx.measureText(current+ch).width>maxText
+          ){
+
+            lines.push(current);
+            current='';
+          }
+
+          current+=ch;
+        }
+      }
+    }
+
+    if(current)lines.push(current);
+
+    const textW=Math.max(
+      size*2,
+      ...lines.map(l=>ctx.measureText(l).width)
+    );
+
+    const bw=Math.min(
+      W*.82,
+      Math.max(
+        card?u*.39:u*.12,
+        textW+pad*2
+      )
+    );
+
+    const lineH=size*1.28;
+
+    const head=card&&meta?size*.89:0;
+
+    const foot=card&&meta?size*.67:0;
+
+    const bh=
+      lines.length*lineH+
+      pad*1.45+head+foot;
+
+    // Smooth cinematic motion
+    const intro=smooth(dt/.24);
+
+    const idle=smooth(
+      (dt-typing)/.55
+    );
+
+    const phase=dt-section*2;
+
+    const mixFade=
+      style==='auto'&&section>0
+        ?smooth(phase/.17)
+        :1;
+
+    const zoom=
+      .89+
+      intro*.11+
+      Z*.11*(1-idle)+
+      b*S*.055;
+
+    ctx.save();
+
+    ctx.translate(
+      W/2+
+      Math.sin(t*.7)*u*.009+
+      Math.sin(t*38)*b*S*2,
+
+      H*.48+
+      Math.sin(t*.49)*u*.008
+    );
+
+    ctx.scale(zoom,zoom);
+
+    ctx.globalAlpha=
+      (.25+.75*intro)*
+      (.5+.5*mixFade);
+
+    const x=-bw/2;
+
+    const y=
+      -bh/2+(1-intro)*size*.4;
+
+    let fill=colors[k];
+
+    // Gradient DM
+    if(k===0){
+
+      fill=ctx.createLinearGradient(
+        x,0,x+bw,0
+      );
+
+      fill.addColorStop(0,'#7739e9');
+
+      fill.addColorStop(1,'#347bf2');
+    }
+
+    // Audio reactive neon glow
+    ctx.shadowColor=colors[k];
+
+    ctx.shadowBlur=
+      Math.min(30,7+G*18+b*9)*
+      c.width/W;
+
+    rounded(
+      x,y,bw,bh,
+      card?size*.24:size*.76,
+      fill
+    );
+
+    ctx.shadowBlur=0;
+
+    // Message bubble tail
+    if((k===1||k===4)&&!card){
+
+      ctx.fillStyle=colors[k];
+
+      ctx.beginPath();
+
+      ctx.moveTo(
+        x+bw-size*.38,
+        y+bh-size*.12
+      );
+
+      ctx.lineTo(
+        x+bw+size*.15,
+        y+bh
+      );
+
+      ctx.lineTo(
+        x+bw-size*.08,
+        y+bh-size*.46
+      );
+
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    const fg=
+      k===2||k===4||k===5
+        ?'#202329'
+        :'#ffffff';
+
+    ctx.textAlign='left';
+
+    ctx.textBaseline='middle';
+
+    // Profile and sender name
+    if(card&&meta){
+
+      ctx.fillStyle=
+        k===2?'#64748b':'#a3b7d6';
+
+      ctx.beginPath();
+
+      ctx.arc(
+        x+pad+size*.23,
+        y+pad*.67+size*.18,
+        size*.23,
+        0,Math.PI*2
+      );
+
+      ctx.fill();
+
+      ctx.font=`600 ${size*.36}px system-ui`;
+
+      ctx.fillStyle='#666c76';
+
+      ctx.fillText(
+        $('chatName').value||'music',
+        x+pad+size*.62,
+        y+pad*.67+size*.18,
+        bw-pad*2-size*.62
+      );
+    }
+
+    // Main lyric text
+    ctx.font=`500 ${size}px system-ui, sans-serif`;
+
+    ctx.fillStyle=fg;
+
+    for(let j=0;j<lines.length;j++){
+
+      ctx.fillText(
+        lines[j],
+        x+pad,
+        y+pad*.72+head+
+        lineH*(j+.5),
+        bw-pad*2
+      );
+    }
+
+    // Social reactions and message status
+    if(meta){
+
+      ctx.font=`500 ${size*.34}px system-ui`;
+
+      if(card){
+
+        ctx.fillStyle='#777c86';
+
+        ctx.fillText(
+          k===2?'♡    ↗':'now',
+          x+pad,
+          y+bh-size*.36
+        );
+
+      }else{
+
+        ctx.textAlign='right';
+
+        ctx.fillStyle='#9da2ad';
+
+        ctx.fillText(
+          k===0?'Seen':
+          k===4?'✓✓':
+          k===1?'Delivered':'',
+
+          x+bw,
+          y+bh+size*.47
+        );
+
+        // Heart reaction
+        if(k===0){
+
+          ctx.fillStyle='#25262d';
+
+          ctx.beginPath();
+
+          ctx.arc(
+            x+size*.42,
+            y+bh,
+            size*.35,
+            0,Math.PI*2
+          );
+
+          ctx.fill();
+
+          ctx.textAlign='center';
+
+          ctx.font=`600 ${size*.42}px system-ui`;
+
+          ctx.fillStyle='#ff4968';
+
+          ctx.fillText(
+            '♥',
+            x+size*.42,
+            y+bh
+          );
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // Integrate with existing V6 renderer
+  const oldMacro=renderMacro;
+
+  const oldRender=render;
+
+  let socialFrame=false;
+
+  renderMacro=function(P,t,e,b,beat,G,Z,S,Q){
+
+    if(socialFrame){
+
+      return drawChat(
+        t,e,b,beat,G,Z,S,Q
+      );
+    }
+
+    return oldMacro(
+      P,t,e,b,beat,G,Z,S,Q
+    );
+  };
+
+  render=function(now){
+
+    if(menu.value!=='social'){
+
+      return oldRender(now);
+    }
+
+    socialFrame=true;
+
+    menu.value='macro';
+
+    try{
+
+      return oldRender(now);
+
+    }finally{
+
+      menu.value='social';
+
+      socialFrame=false;
+    }
+  };
+
+})();
+</script>
 </body>
 </html>
+
