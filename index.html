@@ -1128,5 +1128,482 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
 
 })();
 </script>
+<script>
+(() => {
+  const menu = $('theme');
+
+  if(menu.querySelector('[value="pastel"]')) return;
+
+  menu.add(new Option(
+    'Pastel Code · Soft Cinematic',
+    'pastel'
+  ));
+
+  const P = themes.pastel = {
+    bg:'#fff9fc',
+    panel:'#f8edf5',
+    tab:'#ffffff',
+    text:'#282337',
+    keyword:'#d63384',
+    fn:'#7443dc',
+    str:'#16875d',
+    punct:'#ad8217',
+    accent:'#e94498',
+    accent2:'#7655d8'
+  };
+
+  const smooth = x => {
+    x=clamp(x);
+    return x*x*(3-2*x);
+  };
+
+  const palette=[
+    '#ed69ad',
+    '#ad79eb',
+    '#46b9db',
+    '#eac25a',
+    '#63c7a0'
+  ];
+
+  // Heart particles
+  const heart=(x,y,r)=>{
+    ctx.beginPath();
+    ctx.moveTo(x,y+r*.8);
+
+    ctx.bezierCurveTo(
+      x-r*2,y-r*.3,
+      x-r*.8,y-r*1.5,
+      x,y-r*.45
+    );
+
+    ctx.bezierCurveTo(
+      x+r*.8,y-r*1.5,
+      x+r*2,y-r*.3,
+      x,y+r*.8
+    );
+
+    ctx.fill();
+  };
+
+  let cam=null;
+
+  function pastel(t,e,b,beat,G,Z,S,Q){
+
+    const u=Math.min(W,H);
+    const size=val('font')*1.22;
+    const gap=size*1.65;
+
+    let i=rows.findIndex(r=>r.at>t)-1;
+
+    if(i===-2)i=rows.length-1;
+
+    const r=rows[i];
+    const s=r?r.text:'';
+    const dt=r?t-r.at:0;
+
+    const span=r
+      ?Math.max(
+        .15,
+        (rows[i+1]?.at??duration())-r.at
+      )
+      :1;
+
+    const typing=Math.max(
+      .12,span*val('speed')/100
+    );
+
+    const p=smooth(dt/typing);
+
+    const n=r
+      ?Math.floor(s.length*p)
+      :0;
+
+    const focus=r
+      ?smooth(dt/.65)*
+        (1-(span-typing>.3
+          ?smooth((dt-typing)/.55)
+          :0))
+      :0;
+
+    ctx.font=`600 ${size}px monospace`;
+
+    const width=
+      ctx.measureText(s.slice(0,n)).width;
+
+    // Dynamic camera tracking
+    const panTarget=
+      Math.max(0,width-u*.47)*focus;
+
+    const zTarget=
+      .90+
+      focus*(.38+Z*.35)+
+      .045*Math.sin(t*.39)+
+      b*S*.035;
+
+    // Diagonal cinematic camera angle
+    const angleTarget=
+      -.115-.09*focus+
+      .025*Math.sin(t*.53)+
+      .018*Math.sin(t*.21+1);
+
+    if(!cam||t<cam.t||t-cam.t>.3){
+
+      cam={
+        t,
+        pan:panTarget,
+        z:zTarget,
+        angle:angleTarget
+      };
+    }
+
+    const a=1-Math.exp(
+      -5*Math.max(0,t-cam.t)
+    );
+
+    cam.t=t;
+
+    cam.pan+=(panTarget-cam.pan)*a;
+    cam.z+=(zTarget-cam.z)*a;
+    cam.angle+=(angleTarget-cam.angle)*a;
+
+    const {pan,z,angle}=cam;
+
+    const driftX=u*(
+      .023*Math.sin(t*.42)+
+      .011*Math.sin(t*.19+1)
+    );
+
+    const driftY=
+      u*.018*Math.cos(t*.34);
+
+    const lift=i>0
+      ?gap*(1-smooth(dt/.55))
+      :0;
+
+    const anchor=H*(W>H?.52:.47);
+
+    // White pastel background
+    const paper=ctx.createLinearGradient(
+      0,0,W,H
+    );
+
+    paper.addColorStop(0,'#ffffff');
+    paper.addColorStop(1,'#f9edf6');
+
+    rect(0,0,W,H,paper);
+
+    // Apply camera
+    ctx.save();
+
+    ctx.translate(
+      W*.50+driftX+
+      b*S*3*Math.sin(t*45),
+      anchor+driftY
+    );
+
+    ctx.rotate(angle);
+    ctx.scale(z,z);
+
+    ctx.transform(
+      1,0,
+      -.09-.035*Math.sin(t*.27),
+      1,0,0
+    );
+
+    const left=-W*.39-pan;
+
+    const top=
+      lift-Math.max(4,i+1)*gap-105;
+
+    const pw=W*2+pan;
+
+    const ph=
+      Math.max(4,i+1)*gap+175;
+
+    // Editor interface
+    rect(
+      left-65,top,pw,ph,
+      '#ffffff'
+    );
+
+    rect(
+      left-65,top,pw,48,
+      '#f7edf5'
+    );
+
+    for(let k=0;k<3;k++){
+
+      ctx.fillStyle=[
+        '#ff7b97',
+        '#f1c36b',
+        '#69c99a'
+      ][k];
+
+      ctx.beginPath();
+
+      ctx.arc(
+        left-46+k*17,
+        top+23,
+        5,0,Math.PI*2
+      );
+
+      ctx.fill();
+    }
+
+    const file=
+      $('filename').value||'untitled.ts';
+
+    txt(
+      file,left+15,top+29,
+      16,'#655b70',600
+    );
+
+    rect(
+      left-65,top+48,pw,44,
+      '#fbf6fa'
+    );
+
+    txt(
+      'TS  '+file,
+      left-25,top+75,
+      16,'#7d6189',600
+    );
+
+    line(
+      left-65,top+92,
+      left+pw-65,top+92,
+      '#eedce9'
+    );
+
+    // Pink active line
+    if(r){
+
+      rect(
+        left-30,lift-size-7,
+        pw-35,size+20,
+        '#fce7f1'
+      );
+
+      rect(
+        left-31,lift-size-7,
+        3,size+20,
+        '#5fbba3'
+      );
+    }
+
+    // Render code and line numbers
+    for(let j=Math.max(0,i-14);j<=i;j++){
+
+      const y=lift-(i-j)*gap;
+
+      const text=rows[j].text;
+
+      txt(
+        String(j+1),
+        left-56,y,
+        size*.48,'#9c91a3'
+      );
+
+      const count=
+        j===i?n:text.length;
+
+      ctx.font=`600 ${size}px monospace`;
+
+      // Highlight active word
+      if(j===i&&n){
+
+        const part=s.slice(0,n)
+          .match(/[\p{L}\p{N}_$]+$/u)?.[0]||'';
+
+        const tail=
+          ctx.measureText(part).width;
+
+        if(tail){
+
+          rect(
+            left+width-tail-3,
+            y-size*.86,
+            tail+6,size*1.10,
+            '#f8c7e1'
+          );
+
+          ctx.strokeStyle='#e990bc';
+          ctx.lineWidth=1;
+
+          ctx.strokeRect(
+            left+width-tail-3,
+            y-size*.86,
+            tail+6,size*1.10
+          );
+        }
+      }
+
+      paintCode(
+        text,left,y,size,P,
+        j===i?1:.85,
+        count,0,
+        j===i
+          ?Math.min(.25,val('lyricGlow')/600)
+          :0,
+        false
+      );
+    }
+
+    // Animated pink cursor
+    if(r){
+
+      const cx=left+width;
+
+      rect(
+        cx,lift-size*.88,
+        3,size*1.12,
+        '#e73589'
+      );
+
+      // Decorative autocomplete popup
+      const word=s.slice(0,n)
+        .match(/[\p{L}\p{N}_$]+$/u)?.[0]||'';
+
+      if(word&&p<.88&&p>.12){
+
+        const bx=clamp(
+          cx-50,left,left+W*.75
+        );
+
+        const by=lift+size*.52;
+
+        ctx.save();
+
+        ctx.shadowColor=
+          'rgba(81,41,76,.16)';
+
+        ctx.shadowBlur=10;
+
+        rect(
+          bx,by,
+          Math.min(u*.33,240),
+          size*1.65,'#ffffff'
+        );
+
+        ctx.restore();
+
+        rect(
+          bx,by,
+          Math.min(u*.33,240),
+          size*.75,'#fce8f3'
+        );
+
+        txt(
+          '◆ '+word.slice(0,14),
+          bx+9,by+size*.51,
+          size*.43,'#be397c',600
+        );
+
+        txt(
+          '◆ const',
+          bx+9,by+size*1.27,
+          size*.43,'#7655d8',600
+        );
+      }
+    }
+
+    ctx.restore();
+
+    // Floating hearts and pastel confetti
+    for(let k=0;k<Math.round(48*Q);k++){
+
+      const x=(
+        (
+          k*91.71+
+          t*(8+k%5*3)*
+          val('particleSpeed')/100
+        )%W+W
+      )%W;
+
+      const y=(
+        (
+          k*157.3-
+          t*(10+k%6*4)*
+          val('particleSpeed')/100
+        )%H+H
+      )%H;
+
+      const a=
+        .2+
+        .35*(.5+.5*Math.sin(t+k))+
+        .35*b;
+
+      const r=
+        (2+k%5)*u/720*
+        val('particleSize')/75;
+
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.rotate(k*.8+t*.25);
+
+      ctx.globalAlpha=clamp(a);
+
+      ctx.fillStyle=palette[k%5];
+
+      if(k%4===0){
+
+        heart(0,0,r*1.25);
+
+      }else{
+
+        ctx.fillRect(
+          -r/2,-r,r,r*2
+        );
+      }
+
+      ctx.restore();
+    }
+  }
+
+  // Integrate with existing V6 engine
+  const oldMacro=renderMacro;
+  const oldRender=render;
+
+  let drawingPastel=false;
+
+  renderMacro=function(P,t,e,b,beat,G,Z,S,Q){
+
+    if(drawingPastel){
+
+      return pastel(
+        t,e,b,beat,G,Z,S,Q
+      );
+    }
+
+    return oldMacro(
+      P,t,e,b,beat,G,Z,S,Q
+    );
+  };
+
+  render=function(now){
+
+    if(menu.value!=='pastel'){
+
+      return oldRender(now);
+    }
+
+    drawingPastel=true;
+
+    menu.value='macro';
+
+    try{
+
+      return oldRender(now);
+
+    }finally{
+
+      menu.value='pastel';
+
+      drawingPastel=false;
+    }
+  };
+
+})();
+</script>
 </body>
 </html>
