@@ -340,70 +340,238 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
     let targetX=W*(W>H?.60:.62);
     let anchor=H*(W>H?.60:.53);
 
-    let angle=
-      tilt*(.075*Math.sin(t*.85)-.105+
-      .055*Math.sin(t*.36))+
-      b*impact*.022*Math.sin(t*46);
+    // V6.1 — Dynamic Macro Camera Engine
 
-    let camZoom=
-      1+Z*.075*Math.sin(t*.8)+
-      b*S*(.07+impact*.10);
+    const smooth = x => {
+      x = Math.max(0, Math.min(1, x));
+      return x*x*(3-2*x);
+    };
 
+    const damp = (a,b,s,d) =>
+      a+(b-a)*(1-Math.exp(-s*d));
+
+    const active = !!(row && row.text.trim());
+
+    const typingTime = Math.max(
+      .12,span*val('speed')/100
+    );
+
+    const gapTime = Math.max(
+      0,span-typingTime
+    );
+
+    // Zoom in saat lirik dimulai
+    const intro = active
+      ? smooth(dt/.65)
+      : 0;
+
+    // Zoom out saat jeda lirik
+    const outro = active && gapTime>.30
+      ? smooth(
+          (dt-typingTime+.12)/
+          Math.max(.25,Math.min(.7,gapTime))
+        )
+      : 0;
+
+    const focus = active
+      ? intro*(1-outro)
+      : 0;
+
+    // Variasi pergerakan kamera
+    const variation =
+      Math.sin(t*.31+idx*.17)*.045+
+      Math.sin(t*.13+1.5)*.025;
+
+    const wideZoom =
+      .78+Z*.06;
+
+    const closeZoom =
+      1.06+M*.18+variation;
+
+    const targetZoom =
+      wideZoom+
+      (closeZoom-wideZoom)*focus+
+      b*S*impact*.045;
+
+    const targetAngle =
+      tilt*(
+        -.045+
+        Math.sin(t*.37)*.045+
+        Math.sin(t*.19+1.8)*.025+
+        Math.sin(t*.71+idx*.19)*.012
+      )+
+      b*impact*.008*Math.sin(t*14);
+
+    const driftX =
+      Math.sin(t*.38)*unit*.020+
+      Math.sin(t*.17+1.2)*unit*.013+
+      Math.sin(t*.83)*unit*.006;
+
+    const driftY =
+      Math.cos(t*.29)*unit*.016+
+      Math.sin(t*.14+2.1)*unit*.010;
+
+    const targetCamX =
+      driftX*(1-focus*.55);
+
+    const targetCamY =
+      driftY*(1-focus*.45);
+
+    // Kamera mengikuti posisi teks
+    ctx.font=`600 ${size}px monospace`;
+
+    let text=row?row.text:'';
+
+    let fullWidth=
+      ctx.measureText(text).width;
+
+    let track=fullWidth*progress;
+
+    let visibleWidth=
+      ctx.measureText(text.slice(0,n)).width;
+
+    const closeTrack=Math.max(
+      -W*.25,
+      track-targetX*.68
+    );
+
+    const wideTrack=Math.max(
+      -W*.25,
+      visibleWidth*.5+targetX*.52-W*.5
+    );
+
+    const targetTrack =
+      wideTrack+
+      (closeTrack-wideTrack)*focus;
+
+    // Simpan posisi kamera antar frame
+    let cam=renderMacro._camera;
+
+    if(!cam ||
+       t<cam.lastT ||
+       t-cam.lastT>.3){
+
+      cam={
+        zoom:t<.1?wideZoom:targetZoom,
+        angle:targetAngle,
+        x:targetCamX,
+        y:targetCamY,
+        track:targetTrack,
+        lastT:t
+      };
+
+      renderMacro._camera=cam;
+    }
+
+    const delta=Math.max(
+      0,Math.min(.05,t-cam.lastT)
+    );
+
+    cam.lastT=t;
+
+    // Smooth cinematic movement
+    cam.zoom=damp(
+      cam.zoom,targetZoom,4.2,delta
+    );
+
+    cam.angle=damp(
+      cam.angle,targetAngle,2.8,delta
+    );
+
+    cam.x=damp(
+      cam.x,targetCamX,3.2,delta
+    );
+
+    cam.y=damp(
+      cam.y,targetCamY,3.2,delta
+    );
+
+    cam.track=damp(
+      cam.track,targetTrack,7.5,delta
+    );
+
+    let camZoom=cam.zoom;
+
+    let angle=cam.angle;
+
+    // Beat shake lebih lembut
     let shakeX=
-      Math.sin(t*73)*b*S*(10+impact*10);
+      cam.x+
+      Math.sin(t*48)*b*S*
+      (2.5+impact*4.5);
 
     let shakeY=
-      Math.cos(t*61)*b*S*(8+impact*8);
+      cam.y+
+      Math.cos(t*42)*b*S*
+      (2+impact*3.5);
 
+    // Cinematic background
     rect(0,0,W,H,'#020305');
 
     glow(
-      W*.48,anchor,unit*.72,
-      P.accent2,G*.065+e*.025
+      W*.48,
+      anchor,
+      unit*.72,
+      P.accent2,
+      G*.065+e*.025
     );
 
+    // Background depth particles
     if(depthFX){
+
       for(let i=0;i<18;i++){
+
         let p=particles[i];
 
-        let x=(p.x*W+t*p.s*.22)%W;
-        let y=(p.y*H+
-          Math.sin(t*.3+p.phase)*35+H)%H;
+        let x=(
+          p.x*W+t*p.s*.22
+        )%W;
+
+        let y=(
+          p.y*H+
+          Math.sin(t*.3+p.phase)*35+H
+        )%H;
 
         glow(
-          x,y,9+p.r*10,
+          x,y,
+          9+p.r*10,
           i%3?P.accent:P.accent2,
           depthFX*(.045+e*.035)
         );
       }
     }
 
+    // Apply cinematic camera
     ctx.save();
 
-    ctx.translate(targetX+shakeX,anchor+shakeY);
+    ctx.translate(
+      targetX+shakeX,
+      anchor+shakeY
+    );
+
     ctx.rotate(angle);
+
     ctx.scale(camZoom,camZoom);
+
     ctx.transform(
-      1,0,tilt*.13*Math.sin(t*.5),1,0,0
+      1,0,
+      tilt*.10*Math.sin(t*.31),
+      1,0,0
     );
 
     ctx.font=`600 ${size}px monospace`;
 
-    let text=row?row.text:'';
-    let fullWidth=ctx.measureText(text).width;
-    let track=fullWidth*progress;
-    let visibleWidth=
-      ctx.measureText(text.slice(0,n)).width;
-
-    let raw=track-targetX*.68;
-    let camX=raw>-W*.25?raw:-W*.25;
+    let camX=cam.track;
 
     let transition=idx>0
-      ? (1-ease(dt/.42))*gap*.35
+      ? (1-smooth(dt/.55))*gap*.35
       : 0;
 
     let baseX=-targetX*.48-camX;
+
     let baseY=transition;
+
+    // End V6.1 Camera Engine
 
     let plate=ctx.createLinearGradient(
       0,baseY-size,0,baseY+size*.36
