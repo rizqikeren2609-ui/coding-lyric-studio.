@@ -4211,6 +4211,63 @@ document.title='Coding Lyric Studio V8.0';const subtitle=document.querySelector(
 refresh();
 })();
 </script>
+<style>
+#retro81 {margin:12px 0;padding:12px;border:1px solid #35404e;border-radius:12px;background:#121923}
+#retro81[hidden]{display:none!important}#retro81 h3{margin:0 0 8px;color:#f4d9a0;font-size:15px}#retro81 small{display:block;color:#aab7c6;line-height:1.5}#retro81 .r81grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}#retro81 input[type=color]{width:100%;height:38px}#retro81 input[type=checkbox]{width:auto}
+</style>
+<script>
+(()=>{
+ const el=id=>document.getElementById(id),menu=el('theme'),MODE='retro81';
+ if(!menu||el(MODE)||typeof renderMacro!=='function')return;
+ menu.add(new Option('Retro Kinetic · Vintage Type',MODE));
+ themes[MODE]={...themes.macro,bg:'#f4d9a0',text:'#490609'};
+ const scene=el('v72Scene');if(scene)scene.add(new Option('Retro Kinetic · Vintage Type',MODE));
+ const panel=document.createElement('section');panel.id=MODE;
+ panel.innerHTML=`<h3>Retro Kinetic · V8.1</h3>
+ <label>Typography mode</label><select id="r81Look"><option value="auto">Auto Mix · small &amp; big</option><option value="big">Big Words · uppercase</option><option value="small">Small Lyrics · word reveal</option></select>
+ <div class="r81grid"><div><label>Warna krem</label><input id="r81Light" type="color" value="#f4d9a0"></div><div><label>Warna marun</label><input id="r81Dark" type="color" value="#490609"></div></div>
+ <label>Color switch</label><select id="r81Switch"><option value="line">Per baris (recommended)</option><option value="word">Per kata (dibatasi 1 kali/detik)</option><option value="light">Krem tetap</option><option value="dark">Marun tetap</option></select>
+ <label>Text contrast <output id="r81SizeOut">100%</output></label><input type="range" id="r81Size" min="60" max="145" value="100">
+ <label>Condensed stretch <output id="r81StretchOut">72%</output></label><input type="range" id="r81Stretch" min="50" max="100" value="72">
+ <label>Vintage texture <output id="r81GrainOut">45%</output></label><input type="range" id="r81Grain" min="0" max="100" value="45">
+ <label>Text motion <output id="r81MotionOut">65%</output></label><input type="range" id="r81Motion" min="0" max="100" value="65">
+ <label><input type="checkbox" id="r81Beat" checked> Micro zoom mengikuti beat</label>
+ <small>Timing per kata diperkirakan dari timestamp baris. Gunakan lirik polos (matikan konversi kode). Color switch dapat dimatikan jika perubahan warna mengganggu.</small>`;
+ menu.after(panel);
+ const gallery=el('v7Gallery');let card;
+ if(gallery){card=document.createElement('button');card.type='button';card.dataset.preset=MODE;card.innerHTML='<span class="v7-thumb" style="background:#f4d9a0;color:#490609;font-weight:900;letter-spacing:-1px">RETRO.</span><span>Retro Kinetic</span>';card.onclick=()=>{if(!menu.disabled){menu.value=MODE;menu.dispatchEvent(new Event('change',{bubbles:true}));}};gallery.append(card);}
+ function update(){panel.hidden=menu.value!==MODE;if(card)card.setAttribute('aria-pressed',String(!panel.hidden));}
+ menu.addEventListener('change',update);update();
+ for(const id of ['r81Size','r81Stretch','r81Grain','r81Motion'])el(id).addEventListener('input',()=>el(id+'Out').textContent=el(id).value+'%');
+ const num=id=>Number(el(id).value),unit=id=>num(id)/100;
+ const smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
+ // Cached paper grain: small tile, no full-resolution pixel reads.
+ const paper=document.createElement('canvas');paper.width=paper.height=128;const pc=paper.getContext('2d');let seed=8181;
+ const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+ const im=pc.createImageData(128,128);for(let j=0;j<im.data.length;j+=4){const v=rand()<.5?0:255;im.data[j]=im.data[j+1]=im.data[j+2]=v;im.data[j+3]=Math.round(rand()*75);}pc.putImageData(im,0,0);
+ const pattern=ctx.createPattern(paper,'repeat');
+ // Select the actual active row, including blank timestamp rows.
+ function rowAt(time){let i=-1;for(let j=0;j<rows.length;j++){if(rows[j].at>time)break;i=j;}return i;}
+ function timing(time){const i=rowAt(time),r=rows[i];if(!r)return {i,words:[],n:0,age:0,span:1,wordAge:0};const age=Math.max(0,time-r.at),span=Math.max(.12,(rows[i+1]?.at??duration())-r.at),words=r.text.trim().split(/\s+/).filter(Boolean),typing=Math.max(.08,span*clamp(val('speed')/100,.15,1)),step=typing/Math.max(1,words.length),n=Math.min(Math.max(0,words.length-1),Math.floor(age/step));return {i,words,n,age,span,wordAge:Math.max(0,age-n*step)};}
+ function font(size,big){ctx.font=`${big?900:600} ${size}px Arial, Roboto, sans-serif`;}
+ function fitted(text,size,maxW,maxH,stretch,big){let lines=[];for(let k=0;k<28;k++){font(size,big);lines=[];let line='';for(const word of text.split(/\s+/)){const next=line?line+' '+word:word;if(line&&ctx.measureText(next).width*stretch>maxW){lines.push(line);line=word;}else line=next;}if(line)lines.push(line);if(lines.every(l=>ctx.measureText(l).width*stretch<=maxW)&&lines.length*size*1.16<=maxH)break;size*=.88;}return {lines,size};}
+ function retro(time,e,b,beat,G,Z,S,Q){const u=Math.min(W,H),d=timing(time),look=el('r81Look').value,switchMode=el('r81Switch').value;
+ // Color cadence deliberately limited to at most one change per second; no strobe.
+ const sample=timing(Math.floor(time));let invert=switchMode==='dark'||(switchMode==='line'&&sample.i>=0&&sample.i%2===1)||(switchMode==='word'&&sample.i>=0&&(sample.i+sample.n)%2===1);
+ const light=el('r81Light').value,dark=el('r81Dark').value,bg=invert?dark:light,fg=invert?light:dark;
+ ctx.save();try{ctx.setTransform(c.width/W,0,0,c.height/H,0,0);ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';rect(0,0,W,H,bg);
+ const grad=ctx.createRadialGradient(W*.48,H*.45,0,W*.48,H*.45,Math.hypot(W,H)*.62);grad.addColorStop(0,'rgba(255,255,255,.045)');grad.addColorStop(1,'rgba(0,0,0,.07)');rect(0,0,W,H,grad);
+ if(d.words.length){const big=look==='big'||(look==='auto'&&(d.i%2===1||d.words.length===1));const raw=big?d.words[d.n].toUpperCase():d.words.slice(0,d.n+1).join(' ');const motion=unit('r81Motion'),stretch=big?unit('r81Stretch'):1,base=u*(big?.39:.080)*unit('r81Size'),layout=fitted(raw,base,W*.83,H*.70,stretch,big);const age=big?d.wordAge:d.age,enter=smooth(age/.16),pulse81=el('r81Beat').checked?clamp(b||0)*S:0;const scale=1+motion*((enter-1)*.06+pulse81*.025+Z*.008*Math.sin(time*.7));ctx.save();ctx.translate(W/2,H/2+(1-enter)*u*.012*motion);ctx.scale(stretch*scale,scale);ctx.textAlign='center';ctx.textBaseline='middle';font(layout.size,big);ctx.fillStyle=fg;const lineH=layout.size*1.16;layout.lines.forEach((line,j)=>ctx.fillText(line,0,(j-(layout.lines.length-1)/2)*lineH));ctx.restore();}
+ if(pattern&&num('r81Grain')>0){ctx.save();ctx.globalAlpha=unit('r81Grain')*.30;ctx.translate((Math.floor(time*10)*13)%128,(Math.floor(time*10)*29)%128);ctx.fillStyle=pattern;ctx.fillRect(-128,-128,W+256,H+256);ctx.restore();}
+ }finally{ctx.restore();}}
+ // Dispatch before V8 capture, preserving earlier effects and hybrid timing.
+ let active=false,cacheRaw=null,list=[];const oldMacro=renderMacro,oldRender=render;
+ function chosen(time,raw,hybrid){if(!hybrid)return menu.value;if(raw!==cacheRaw){cacheRaw=raw;list=raw.split(/\r?\n/).map(x=>x.match(/^\s*(\d+(?:\.\d+)?)\s*\|\s*([\w-]+)\s*$/)).filter(Boolean).map(m=>({at:Number(m[1]),mode:m[2]})).filter(x=>Array.from(menu.options).some(o=>o.value===x.mode)).sort((a,b)=>a.at-b.at);}let mode=menu.value;for(const item of list){if(item.at>time)break;mode=item.mode;}return mode;}
+ renderMacro=function(P,time,e,b,beat,G,Z,S,Q){if(active)return retro(time,e,b,beat,G,Z,S,Q);return oldMacro(P,time,e,b,beat,G,Z,S,Q);};
+ render=function(now){const original=menu.value,hybrid=!!el('v72Hybrid')?.checked,schedule=el('v72Schedule'),raw=schedule?.value||'',time=clamp(current(),0,recording?clipEnd:duration());if(chosen(time,raw,hybrid)!==MODE)return oldRender(now);active=true;try{menu.value='macro';if(hybrid&&schedule)schedule.value=raw.replace(/(\|\s*)retro81\s*$/gm,'$1macro');return oldRender(now);}finally{menu.value=original;if(hybrid&&schedule)schedule.value=raw;active=false;}};
+ document.title='Coding Lyric Studio V8.1';const sub=document.querySelector('header small');if(sub)sub.textContent='V8.1 · Retro Kinetic';
+})();
+</script>
 </body>
 </html>
 
