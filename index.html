@@ -3308,6 +3308,437 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
 
 })();
 </script>
+<script>
+(() => {
+  const menu = $('theme');
+
+  if ($('coverTitle')) return;
+
+  menu.add(new Option(
+    'Cover Story · Album Art',
+    'coverStory'
+  ));
+
+  themes.coverStory = {
+    ...themes.macro,
+    bg:'#040506'
+  };
+
+  const panel = document.createElement('div');
+
+  panel.innerHTML = `
+    <label>Foto lagu / cover art</label>
+    <input id="coverUpload" type="file" accept="image/*">
+
+    <label>Judul lagu</label>
+    <input id="coverTitle" type="text"
+      value="Hurts So Good" maxlength="60">
+
+    <label>Nama artis (opsional)</label>
+    <input id="coverArtist" type="text"
+      value="Astrid S ·" maxlength="60">
+
+    <label>Ukuran cover
+      <output id="coverScaleVal">100%</output>
+    </label>
+    <input id="coverScale" type="range"
+      min="70" max="145" value="100">
+
+    <label>Radius cover
+      <output id="coverRadiusVal">18px</output>
+    </label>
+    <input id="coverRadius" type="range"
+      min="0" max="36" value="18">
+
+    <label>
+      <input id="coverShadow" type="checkbox" checked>
+      Shadow & glow pada cover
+    </label>
+  `;
+
+  menu.after(panel);
+
+  let coverURL = '';
+  let coverImg = null;
+
+  const update = () => {
+    panel.hidden = menu.value !== 'coverStory';
+  };
+
+  menu.addEventListener('change', update);
+
+  $('coverScale').oninput = () => {
+    $('coverScaleVal').textContent =
+      $('coverScale').value + '%';
+  };
+
+  $('coverRadius').oninput = () => {
+    $('coverRadiusVal').textContent =
+      $('coverRadius').value + 'px';
+  };
+
+  $('coverUpload').addEventListener('change', e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+
+    reader.onload = ev => {
+      coverURL = ev.target.result;
+      coverImg = new Image();
+      coverImg.src = coverURL;
+    };
+
+    reader.readAsDataURL(file);
+  });
+
+  update();
+
+  const smooth = x => {
+    x = clamp(x);
+    return x*x*(3-2*x);
+  };
+
+  function roundRect(x,y,w,h,r,fill){
+    ctx.beginPath();
+    ctx.roundRect(x,y,w,h,r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+
+  function drawFitImage(img,x,y,w,h,r){
+    ctx.save();
+
+    ctx.beginPath();
+    ctx.roundRect(x,y,w,h,r);
+    ctx.clip();
+
+    const ir = img.width / img.height;
+    const br = w / h;
+
+    let dw, dh, dx, dy;
+
+    if (ir > br) {
+      dh = h;
+      dw = h * ir;
+      dx = x + (w - dw) / 2;
+      dy = y;
+    } else {
+      dw = w;
+      dh = w / ir;
+      dx = x;
+      dy = y + (h - dh) / 2;
+    }
+
+    ctx.drawImage(img, dx, dy, dw, dh);
+    ctx.restore();
+  }
+
+  function wrapText(text, maxWidth, fontSize, face='system-ui'){
+    ctx.font = `700 ${fontSize}px ${face}`;
+
+    const lines = [];
+    let line = '';
+
+    for (const word of text.split(/\s+/)) {
+      const test = line ? line + ' ' + word : word;
+
+      if (line && ctx.measureText(test).width > maxWidth) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    }
+
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function drawCoverStory(t,e,b,beat,G,Z,S,Q){
+
+    const u = Math.min(W,H);
+
+    rect(0,0,W,H,'#040506');
+
+    let i = rows.findIndex(r => r.at > t) - 1;
+    if(i === -2) i = rows.length - 1;
+
+    const r = rows[i];
+    if(!r) return;
+
+    const dt = Math.max(0, t - r.at);
+
+    const span = Math.max(
+      .15,
+      (rows[i+1]?.at ?? duration()) - r.at
+    );
+
+    const typing = Math.max(
+      .12,
+      span * val('speed') / 100
+    );
+
+    const p = clamp(dt / typing);
+
+    const words = r.text.trim().split(/\s+/);
+    const shownCount = Math.min(
+      words.length,
+      Math.max(1, Math.ceil(words.length * p))
+    );
+    const lyric = words.slice(0, shownCount).join(' ');
+
+    const enter = smooth(dt / .34);
+    const idle = smooth((dt - typing) / .55);
+
+    const title = ($('coverTitle').value || 'Untitled Song').trim();
+    const artist = ($('coverArtist').value || '').trim();
+
+    const isPortrait = H >= W;
+
+    const coverSize = (
+      isPortrait
+        ? u * .34
+        : u * .40
+    ) * (val('coverScale') / 100);
+
+    const radius = Number($('coverRadius').value || 18);
+
+    const zoom =
+      1 +
+      Z * .055 * (1 - idle) +
+      b * S * .035;
+
+    ctx.save();
+
+    ctx.translate(
+      W/2 + Math.sin(t*.42)*u*.01,
+      H/2 + Math.cos(t*.31)*u*.008
+    );
+    ctx.scale(zoom, zoom);
+
+    const baseX = -W/2;
+    const baseY = -H/2;
+
+    let coverX, coverY, textLeft, titleY, lyricTop;
+
+    if(isPortrait){
+      coverX = baseX + W*.11;
+      coverY = baseY + H*.16;
+      textLeft = baseX + W*.11;
+      titleY = baseY + H*.09;
+      lyricTop = coverY + coverSize + u*.08;
+    }else{
+      coverX = baseX + W*.08;
+      coverY = baseY + H*.18;
+      textLeft = coverX + coverSize + u*.08;
+      titleY = baseY + H*.17;
+      lyricTop = titleY + u*.12;
+    }
+
+    // subtle glow behind cover
+    if($('coverShadow').checked){
+      glow(
+        coverX + coverSize/2,
+        coverY + coverSize/2,
+        coverSize*.72,
+        '#ffffff',
+        .04 + G*.03
+      );
+    }
+
+    // cover placeholder / image
+    if(coverImg && coverImg.complete){
+      if($('coverShadow').checked){
+        ctx.save();
+        ctx.shadowColor = 'rgba(255,255,255,.12)';
+        ctx.shadowBlur = 18 * c.width / W;
+        roundRect(
+          coverX,coverY,
+          coverSize,coverSize,
+          radius,'#121417'
+        );
+        ctx.restore();
+      }
+
+      drawFitImage(
+        coverImg,
+        coverX,coverY,
+        coverSize,coverSize,
+        radius
+      );
+    }else{
+      const g = ctx.createLinearGradient(
+        coverX,coverY,
+        coverX+coverSize,coverY+coverSize
+      );
+      g.addColorStop(0,'#171b22');
+      g.addColorStop(.5,'#2b313c');
+      g.addColorStop(1,'#11151c');
+
+      roundRect(
+        coverX,coverY,
+        coverSize,coverSize,
+        radius,g
+      );
+
+      ctx.fillStyle = 'rgba(255,255,255,.75)';
+      ctx.font = `600 ${u*.032}px system-ui`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(
+        'Upload Cover',
+        coverX + coverSize/2,
+        coverY + coverSize/2
+      );
+    }
+
+    // top title
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+
+    let titleSize = isPortrait ? u*.048 : u*.055;
+    let titleLines = wrapText(
+      title,
+      isPortrait ? W*.78 : W*.42,
+      titleSize
+    );
+
+    while(titleLines.length > 2 && titleSize > 14){
+      titleSize *= .92;
+      titleLines = wrapText(
+        title,
+        isPortrait ? W*.78 : W*.42,
+        titleSize
+      );
+    }
+
+    ctx.font = `800 ${titleSize}px system-ui`;
+    ctx.fillStyle = '#ffffff';
+
+    titleLines.forEach((line, idx) => {
+      ctx.fillText(
+        line,
+        textLeft,
+        titleY + idx * titleSize * 1.08
+      );
+    });
+
+    if(artist){
+      ctx.font = `500 ${Math.max(12,titleSize*.38)}px system-ui`;
+      ctx.fillStyle = '#9ca3af';
+      ctx.fillText(
+        artist,
+        textLeft,
+        titleY + titleLines.length * titleSize * 1.12 + u*.01
+      );
+    }
+
+    // lyric block
+    const lyricWidth = isPortrait ? W*.78 : W*.46;
+    let lyricSize = isPortrait ? u*.052 : u*.060;
+    let lyricLines = wrapText(
+      lyric || ' ',
+      lyricWidth,
+      lyricSize
+    );
+
+    while(
+      lyricLines.length * lyricSize * 1.15 >
+      (isPortrait ? H*.24 : H*.34) &&
+      lyricSize > 12
+    ){
+      lyricSize *= .92;
+      lyricLines = wrapText(
+        lyric || ' ',
+        lyricWidth,
+        lyricSize
+      );
+    }
+
+    const activeGlow =
+      Math.min(28, 8 + G*14 + b*8) *
+      c.width / W;
+
+    ctx.font = `800 ${lyricSize}px system-ui`;
+    ctx.fillStyle = '#ffffff';
+    ctx.shadowColor = 'rgba(255,255,255,.35)';
+    ctx.shadowBlur = activeGlow;
+
+    lyricLines.forEach((line, idx) => {
+      ctx.fillText(
+        line,
+        textLeft,
+        lyricTop + idx * lyricSize * 1.15
+      );
+    });
+
+    ctx.shadowBlur = 0;
+
+    // small progress line
+    const barW = isPortrait ? W*.28 : W*.18;
+    const barX = textLeft;
+    const barY = lyricTop + lyricLines.length * lyricSize * 1.22 + u*.045;
+
+    rect(barX, barY, barW, 2, 'rgba(255,255,255,.18)');
+    rect(
+      barX,
+      barY,
+      barW * p,
+      2,
+      '#ffffff'
+    );
+
+    // tiny floating particles
+    for(let k=0;k<Math.round(24*Q);k++){
+      const px = (k*67.3 + t*(5+k%3*2)) % W;
+      const py = (k*113.7 - t*(8+k%4*2)) % H;
+      glow(
+        px, py,
+        2 + (k%3),
+        '#ffffff',
+        .018 + b*.03
+      );
+    }
+
+    ctx.restore();
+  }
+
+  const oldMacro = renderMacro;
+  const oldRender = render;
+
+  let coverFrame = false;
+
+  renderMacro = function(P,t,e,b,beat,G,Z,S,Q){
+    if(coverFrame){
+      return drawCoverStory(
+        t,e,b,beat,G,Z,S,Q
+      );
+    }
+
+    return oldMacro(
+      P,t,e,b,beat,G,Z,S,Q
+    );
+  };
+
+  render = function(now){
+    if(menu.value !== 'coverStory'){
+      return oldRender(now);
+    }
+
+    coverFrame = true;
+    menu.value = 'macro';
+
+    try{
+      return oldRender(now);
+    }finally{
+      menu.value = 'coverStory';
+      coverFrame = false;
+    }
+  };
+
+})();
+</script>
 </body>
 </html>
 
