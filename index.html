@@ -3739,6 +3739,127 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
 
 })();
 </script>
+<style>
+:root{--bg:#090b10;--panel:#131821;--line:#28313e;--txt:#eef2f7;--muted:#9ba9bc;--accent:#83ebc9}
+body{background:radial-gradient(ellipse at top,#17232b,transparent 55%),var(--bg);font:14px/1.5 system-ui,sans-serif}
+header{max-width:1500px;margin:auto;padding:18px 22px;gap:8px}
+header h1{font-size:clamp(19px,4vw,25px);letter-spacing:-.7px}
+header small{font-size:12px}#formatBadge{background:#192d2a;padding:7px 11px;border-radius:20px;white-space:nowrap}
+#pwaStatus{background:transparent;max-width:1500px;margin:auto;padding:8px 22px;color:var(--muted)}
+main{max-width:1500px;display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,440px);align-items:start;gap:18px;padding:14px 22px}
+#controls{grid-column:2;grid-row:1;min-width:0;position:static}
+.stage{grid-column:1;grid-row:1;position:sticky;top:12px;min-width:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:17px;box-shadow:0 8px 22px #0002}
+#controls h2{font-size:16px;letter-spacing:-.25px}
+label{font-size:12px;color:#b5c2d2;margin-top:14px}
+input[type=text],input[type=number],select,textarea{background:#0c1017;border:1px solid #303b49;border-radius:10px;padding:11px;min-width:0}
+textarea{font-size:14px;line-height:1.65;min-height:190px}
+button{background:#202a36;border:1px solid #354352;border-radius:10px;min-height:42px}
+button.primary{background:var(--accent);color:#10251f;border-color:transparent}
+input[type=file]{width:100%;max-width:100%;padding:8px;background:#0c1017;border:1px dashed #354352;border-radius:10px}
+input[type=file]::file-selector-button{padding:9px;border:0;border-radius:7px;background:#263644;color:#eff8f5;margin-right:7px}
+#v7Tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;padding:5px;background:#10151d;border:1px solid var(--line);border-radius:13px;margin-bottom:12px}
+#v7Tabs button{padding:8px 3px;min-width:0;border:0;background:transparent;font-size:12px;color:var(--muted)}
+#v7Tabs button[aria-selected=true]{background:#203a33;color:var(--accent)}
+.v7-head{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:var(--muted);letter-spacing:.08em;margin:0 0 8px}
+.canvaswrap{background:#050608;min-height:0;padding:12px;border-radius:16px}
+.stage .canvaswrap canvas{width:auto;max-width:100%;max-height:66vh;height:auto;object-fit:contain;border:0;border-radius:5px;box-shadow:0 8px 28px #0009}
+#v7Gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 18px}
+#v7Gallery button{display:grid;gap:6px;text-align:left;padding:7px;min-width:0;background:#10151d;color:var(--txt);border:1px solid #2c3542;font-size:11px;line-height:1.3}
+#v7Gallery button[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.v7-thumb{height:62px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;overflow:hidden;text-align:center;letter-spacing:-.5px}
+#v7Export #export{min-height:48px}#v7Project{border-top:1px solid var(--line);margin-top:16px;padding-top:12px}
+#v7Notice{font-size:12px;color:var(--muted);min-height:20px;margin-top:8px}
+[hidden]{display:none!important}
+@media(max-width:900px){main{display:flex;flex-direction:column;gap:12px;padding:10px 12px}.stage{position:static;order:-1;width:100%}#controls{width:100%}.stage .canvaswrap canvas{max-height:42vh;max-width:100%;width:auto;height:auto}header{padding:12px}#pwaStatus{padding:5px 12px} .panel{padding:13px} input[type=text],input[type=number],select,textarea{font-size:16px}.stage .panel{margin-bottom:0}}
+@media(max-width:350px){.grid{grid-template-columns:1fr}#v7Tabs button{font-size:11px}}
+</style>
+<script>
+(()=>{
+  if(document.getElementById('v7Tabs'))return;
+  const el=id=>document.getElementById(id);
+  const controls=el('controls'),stage=document.querySelector('.stage');
+  const menu=el('theme'), seek=el('seek');
+  const panels=[...controls.querySelectorAll(':scope > .panel')];
+  if(panels.length!==3||!menu||!seek||!stage)return;
+  document.title='Coding Lyric Studio V7';
+  document.querySelector('header small').textContent='V7 · Creative workspace';
+  const exp=document.createElement('div');
+  exp.id='v7Export';exp.className='panel';
+  exp.innerHTML='<h2>Export video</h2>';
+  // Move existing export controls, preserving IDs and event handlers.
+  while(seek.nextSibling)exp.append(seek.nextSibling);
+  controls.append(exp);panels.push(exp);
+  const head=document.createElement('div');head.className='v7-head';
+  head.innerHTML='<span>VIDEO PREVIEW</span><span>STUDIO V7</span>';
+  stage.prepend(head);
+  const nav=document.createElement('div');nav.id='v7Tabs';nav.setAttribute('role','tablist');
+  controls.prepend(nav);
+  const names=['Audio','Lyrics','Styles','Export'];
+  const tabs=names.map((name,i)=>{
+    const b=document.createElement('button');b.type='button';b.textContent=name;b.setAttribute('role','tab');b.id='v7Tab'+i;
+    panels[i].id=panels[i].id||'v7Panel'+i;
+    panels[i].setAttribute('role','tabpanel');panels[i].setAttribute('aria-labelledby',b.id);b.setAttribute('aria-controls',panels[i].id);
+    b.onclick=()=>show(i);nav.append(b);return b;
+  });
+  function show(index){panels.forEach((p,i)=>{p.hidden=i!==index;tabs[i].setAttribute('aria-selected',String(i===index));});}
+  show(0);
+  // Existing preset options are the source of truth.
+  const art={cinema:['#142638','#8ef7d4','const music ='],hacker:['#081d12','#74eea9','> terminal'],aurora:['#272044','#c5b6ff','memories.ts'],cyber:['#351338','#ff83dc','future();'],macro:['#060b12','#7ae7ff','return you;'],pastel:['#ffeaf3','#b93678','love();'],social:['#25214b','#ffffff','◉  Message'],montage:['#1e4655','#fff','▤  Interface'],monoType:['#050505','#fff','WITH YOU'],filmType:['#32281e','#f4dfba','Life.'],rgbType:['#261437','#ff83de','FEEL IT.'],coverStory:['#24262a','#f3e1bd','♫  Album art']};
+  const gallery=document.createElement('div');gallery.id='v7Gallery';menu.after(gallery);
+  const cards=[];
+  for(const opt of menu.options){
+    const [bg,fg,sample]=art[opt.value]||['#202b35','#fff','Aa'];
+    const b=document.createElement('button');b.type='button';b.dataset.preset=opt.value;
+    const thumb=document.createElement('span');thumb.className='v7-thumb';thumb.style.background=bg;thumb.style.color=fg;thumb.textContent=sample;
+    const title=document.createElement('span');title.textContent=opt.textContent.split(' · ')[0];
+    b.append(thumb,title);b.onclick=()=>{if(menu.disabled)return;menu.value=opt.value;menu.dispatchEvent(new Event('change',{bubbles:true}));};
+    cards.push(b);gallery.append(b);
+  }
+  function highlight(){cards.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.preset===menu.value)));}
+  menu.addEventListener('change',highlight);highlight();
+  // Local project save/load. Media files are intentionally excluded.
+  const project=document.createElement('div');project.id='v7Project';
+  project.innerHTML='<h2>Project</h2><div class="flex"><button type="button" id="v7Save">Simpan proyek</button><button type="button" id="v7Load">Muat proyek</button></div><small>Lirik dan pengaturan disimpan di browser ini. Audio dan cover perlu di-upload kembali.</small><div id="v7Notice" role="status"></div>';
+  panels[0].append(project);
+  const key='coding-lyric-studio-project-v7';
+  const fields=()=>[...controls.querySelectorAll('input[id]:not([type=file]),select[id],textarea[id]')];
+  const notice=m=>el('v7Notice').textContent=m;
+  el('v7Save').onclick=()=>{try{
+    const values={};fields().forEach(x=>values[x.id]=x.type==='checkbox'?x.checked:x.value);
+    localStorage.setItem(key,JSON.stringify(values));notice('Proyek tersimpan di perangkat ini.');
+  }catch(err){notice('Gagal menyimpan: '+err.message);}};
+  el('v7Load').onclick=()=>{try{
+    const raw=localStorage.getItem(key);if(!raw){notice('Belum ada proyek tersimpan.');return;}
+    const saved=JSON.parse(raw),changed=[];
+    fields().forEach(x=>{if(!(x.id in saved))return;const v=saved[x.id];
+      if(x.type==='checkbox')x.checked=Boolean(v);else if(x.tagName==='SELECT'&&![...x.options].some(o=>o.value===v))return;else x.value=v;changed.push(x);});
+    changed.forEach(x=>{x.dispatchEvent(new Event('input',{bubbles:true}));x.dispatchEvent(new Event('change',{bubbles:true}));});
+    highlight();notice('Proyek dimuat. Upload ulang media bila diperlukan.');
+  }catch(err){notice('Gagal memuat: '+err.message);}};
+  // Import standard line-timed LRC files, relative to the selected audio clip.
+  const lrc=document.createElement('div');lrc.innerHTML='<label for="v7Lrc">Import timed lyrics (.lrc)</label><input id="v7Lrc" type="file" accept=".lrc,.txt,text/plain"><div id="v7LrcMsg" class="status" role="status"></div>';
+  el('lyrics').before(lrc);
+  el('v7Lrc').onchange=async e=>{
+    const file=e.target.files[0];if(!file)return;const msg=el('v7LrcMsg');
+    try{
+      const source=await file.text();if(el('lyrics').disabled)throw Error('Editor sedang digunakan.');
+      const shift=Number(source.match(/\[offset:([+-]?\d+)\]/i)?.[1]||0)/1000;
+      const from=Number(el('offset').value)||0,len=Number(el('duration').value)||15;
+      const result=[];
+      for(const line of source.split(/\r?\n/)){
+        const tags=[...line.matchAll(/\[(\d+):(\d{1,2})(?:[.:](\d{1,3}))?\]/g)];
+        const text=line.replace(/\[[^\]]*\]/g,'').trim();if(!text)continue;
+        for(const m of tags){const at=Number(m[1])*60+Number(m[2])+Number('0.'+(m[3]||'0'))+shift-from;if(at>=0&&at<len)result.push({at,text});}
+      }
+      result.sort((a,b)=>a.at-b.at);
+      if(!result.length)throw Error('Tidak ada timestamp di dalam potongan audio.');
+      el('lyrics').value=result.map(r=>r.at.toFixed(2)+' | '+r.text).join('\n');
+      el('lyrics').dispatchEvent(new Event('input',{bubbles:true}));msg.textContent=result.length+' baris berhasil diimpor.';
+    }catch(err){msg.textContent='Import gagal: '+err.message;}finally{e.target.value='';}
+  };
+})();
+</script>
 </body>
 </html>
 
