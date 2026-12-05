@@ -3860,6 +3860,97 @@ input[type=file]::file-selector-button{padding:9px;border:0;border-radius:7px;ba
   };
 })();
 </script>
+<style>
+#tl71{margin-top:12px;min-width:0;box-sizing:border-box;color:#eef2f7;background:#11161f;border:1px solid #28313e;border-radius:15px;padding:12px;font:12px/1.45 system-ui,sans-serif}
+#tl71 *{box-sizing:border-box}#tl71 .tl-head,#tl71 .tl-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}#tl71 .tl-head strong{font-size:15px;margin-right:auto}#tl71 .tl-tools{margin:9px 0}#tl71 button{min-height:36px;padding:6px 10px;font-size:12px;flex:0 0 auto}#tl71 .tl-scroll{overflow-x:auto;overflow-y:hidden;border-radius:9px;background:#090d14;border:1px solid #293344;max-width:100%;overscroll-behavior-inline:contain}#tl71Track{height:154px;position:relative;min-width:100%;overflow:hidden;user-select:none}#tl71Wave{position:absolute;top:0;left:0;width:100%;height:100%;background:transparent;box-shadow:none;border:0;border-radius:0;touch-action:pan-x;max-height:none;max-width:none}#tl71Blocks{position:absolute;left:0;right:0;top:91px;height:48px;pointer-events:none}#tl71 .tl-block{position:absolute;top:0;height:38px;min-width:0;min-height:0;padding:5px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:5px;border:1px solid #8175b7;background:#352b55;color:#efeaff;font:600 11px system-ui;text-align:left;pointer-events:auto;touch-action:none;cursor:grab}#tl71 .tl-block[aria-pressed=true]{background:#654c9d;border-color:#e6cbff;z-index:2}#tl71Playhead{position:absolute;top:0;bottom:0;width:2px;background:#fff;pointer-events:none;z-index:4;box-shadow:0 0 6px #fff7}#tl71Playhead:before{content:'';position:absolute;top:0;left:-4px;border-top:7px solid white;border-left:5px solid transparent;border-right:5px solid transparent}#tl71 .tl-caption,#tl71Msg{color:#9ba9bc;font-size:11px;margin:7px 0}#tl71 .tl-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#tl71 label{display:block;margin:7px 0 4px;font-size:11px}#tl71 input[type=number],#tl71 select{width:100%;min-width:0;font-size:14px;padding:7px;background:#0c1017;border:1px solid #354352;border-radius:8px;color:#eef2f7}#tl71 details{border-top:1px solid #28313e;padding-top:9px;margin-top:9px}#tl71 summary{cursor:pointer;color:#83ebc9}#tl71 .tl-primary{background:#83ebc9;color:#10251f;border-color:transparent}#tl71 button:disabled{opacity:.45;cursor:not-allowed}#tl71 .tl-check{display:flex;gap:7px;align-items:center}#tl71 .tl-check input{width:auto;margin:0}
+</style>
+<script>
+(()=>{
+ if(document.getElementById('tl71'))return;
+ const el=id=>document.getElementById(id);
+ const seek=el('seek'),ly=el('lyrics');
+ if(!seek||!ly||!el('v7Tabs'))return;
+ const root=document.createElement('section');root.id='tl71';
+ root.innerHTML=`<div class="tl-head"><strong>Timeline Editor</strong><span id="tl71Clock">00:00.0</span></div>
+ <div class="tl-tools"><button type="button" id="tl71Prev">‹ Baris</button><button type="button" id="tl71Next">Baris ›</button><button type="button" id="tl71Minus">− Zoom</button><button type="button" id="tl71Plus">+ Zoom</button><button type="button" id="tl71Undo">Undo</button></div>
+ <div class="tl-scroll" id="tl71Scroll"><div id="tl71Track"><canvas id="tl71Wave" aria-label="Waveform dan skala waktu"></canvas><div id="tl71Blocks"></div><div id="tl71Playhead"></div></div></div>
+ <p class="tl-caption" id="tl71WaveInfo">Upload audio untuk melihat waveform.</p>
+ <label class="tl-check"><input type="checkbox" id="tl71Snap" checked> Snap ke beat terdekat (maks. 0,12 detik)</label>
+ <div class="tl-grid"><div><label for="tl71Select">Baris lirik</label><select id="tl71Select"></select></div><div><label for="tl71At">Mulai (detik, relatif klip)</label><input type="number" id="tl71At" min="0" step="0.01" value="0"></div></div>
+ <div class="tl-tools"><button type="button" id="tl71Set" class="tl-primary">Terapkan timing</button><button type="button" id="tl71Mark">Pakai playhead</button></div>
+ <details><summary>Trim audio · atur awal dan akhir klip</summary><div class="tl-grid"><div><label for="tl71In">Awal lagu (detik)</label><input id="tl71In" type="number" min="0" step="0.01" value="0"></div><div><label for="tl71Out">Akhir lagu (detik)</label><input id="tl71Out" type="number" min="0" step="0.01" value="15"></div></div><label class="tl-check"><input type="checkbox" id="tl71Rebase" checked> Pertahankan sinkron lirik terhadap lagu asli</label><p class="tl-caption">Saat dicentang, timestamp ikut bergeser; baris sebelum awal klip dilepas (bisa Undo). Baris setelah akhir tetap tersimpan.</p><div class="tl-tools"><button type="button" id="tl71InHere">Awal = playhead</button><button type="button" id="tl71OutHere">Akhir = playhead</button><button type="button" id="tl71Trim" class="tl-primary">Terapkan trim</button></div></details>
+ <div id="tl71Msg" role="status">Ketuk waveform untuk seek. Geser blok ungu untuk mengubah waktu mulai.</div>`;
+ // Insert below the existing seek slider, without moving any original controls.
+ seek.after(root);
+ document.title='Coding Lyric Studio V7.1';
+ const sub=document.querySelector('header small');if(sub)sub.textContent='V7.1 · Timeline Engine';
+ const track=el('tl71Track'),sc=el('tl71Scroll'),cv=el('tl71Wave'),g=cv.getContext('2d'),blocks=el('tl71Blocks');
+ let zoom=1,selected=-1,drag=null,undo=[],lastKey='',lastMap=null,lastWidth=0,lastTrimKey='',lastDisabled=null;
+ const round=x=>Math.round(x*100)/100;
+ const fmt=x=>{x=Math.max(0,x);return String(Math.floor(x/60)).padStart(2,'0')+':'+(x%60).toFixed(2).padStart(5,'0');};
+ const busy=()=>recording||syncBusy||seek.disabled||ly.disabled;
+ const msg=s=>el('tl71Msg').textContent=s;
+ function rawRows(){
+   const lines=ly.value.split(/\r?\n/).filter(s=>s.trim());
+   return lines.map((s,i)=>{const m=s.match(/^\s*(\d+(?:\.\d+)?)\s*\|\s?(.*)$/);return {id:i,at:m?Number(m[1]):i*duration()/Math.max(1,lines.length),text:m?m[2]:s};});
+ }
+ const ordered=()=>rawRows().filter(r=>r.at<duration()).sort((a,b)=>a.at-b.at||a.id-b.id);
+ function saveUndo(){undo.push({lyrics:ly.value,offset:el('offset').value,duration:el('duration').value});if(undo.length>25)undo.shift();}
+ function writeRows(list){ly.value=list.map(r=>round(r.at).toFixed(2)+' | '+r.text).join('\n');ly.dispatchEvent(new Event('input',{bubbles:true}));}
+ function jump(x){if(busy())return;seek.value=String(Math.max(0,Math.min(duration(),x)));seek.dispatchEvent(new Event('input',{bubbles:true}));}
+ function choose(id,seekIt=false){const r=ordered().find(r=>r.id===id);if(!r)return;selected=id;el('tl71Select').value=String(id);el('tl71At').value=round(r.at).toFixed(2);for(const b of blocks.children)b.setAttribute('aria-pressed',String(Number(b.dataset.id)===id));if(seekIt)jump(r.at);}
+ function snap(x){if(!el('tl71Snap').checked||!beatMap)return x;let best=x,d=.120001;for(const b of filteredBeats){const p=b.at-offset(),dist=Math.abs(p-x);if(dist<d&&p>=0&&p<duration()){d=dist;best=p;}if(p>x+.12)break;}return best;}
+ function move(id,x,withSnap=false){if(busy()||!Number.isFinite(x))return;const all=rawRows(),r=all.find(r=>r.id===id);if(!r)return;let target=round(Math.max(0,Math.min(duration()-.01,withSnap?snap(x):x)));if(target>=duration())target=Math.floor((duration()-.001)*100)/100;
+   if(all.some(q=>q.id!==id&&Math.abs(q.at-target)<.005)){msg('Timestamp sudah dipakai baris lain. Pilih waktu berbeda.');refresh(true);return;}
+   if(Math.abs(r.at-target)>.004){saveUndo();r.at=target;writeRows(all);}refresh(true);choose(id,true);msg('Timing baris '+(id+1)+' → '+fmt(target)+'.');
+ }
+ function paint(width){
+   const h=154,dpr=Math.min(2,window.devicePixelRatio||1);cv.width=Math.round(width*dpr);cv.height=Math.round(h*dpr);g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#090d14';g.fillRect(0,0,width,h);
+   g.fillStyle='#152d2c';g.fillRect(0,25,width,53);g.fillStyle='#1a1828';g.fillRect(0,90,width,50);
+   const dur=duration(),px=width/dur,step=[.1,.2,.5,1,2,5,10,15,30,60,120,300].find(s=>s*px>=62)||300;
+   g.font='10px system-ui';g.textBaseline='top';g.textAlign='left';
+   for(let s=0;s<=dur;s+=step){const x=s*px;g.fillStyle='#303746';g.fillRect(x,18,1,h-18);g.fillStyle='#a4afc2';g.fillText(fmt(s),x+3,5);}
+   g.fillStyle='#42695f';g.fillRect(0,51,width,1);
+   // Reuse the actual audio energy envelope produced by the existing analysis.
+   if(beatMap&&beatMap.wide?.length){const arr=beatMap.wide,ref=Math.max(.001,beatMap.ref);g.strokeStyle='#83ebc9';g.lineWidth=1.2;g.beginPath();
+     for(let x=1;x<width;x+=2){const a=Math.floor((offset()+x/width*dur)/beatMap.step),end=Math.max(a+1,Math.ceil((offset()+(x+2)/width*dur)/beatMap.step));let v=0;for(let k=Math.max(0,a);k<Math.min(arr.length,end);k++)v=Math.max(v,arr[k]);const hh=Math.min(24,Math.sqrt(v/ref)*18);g.moveTo(x,51-hh);g.lineTo(x,51+hh);}g.stroke();
+     g.fillStyle='#f4cf81';for(const b of filteredBeats){const p=b.at-offset();if(p>=0&&p<=dur)g.fillRect(p*px,73,1,5);}
+     el('tl71WaveInfo').textContent='Waveform energi audio asli · titik kuning = beat terdeteksi.';
+   }else{g.fillStyle='#9ba9bc';g.fillText(analysisState==='loading'?'Menganalisis audio…':'Waveform belum tersedia',8,43);el('tl71WaveInfo').textContent=analysisState==='fallback'?'Analisis file tidak tersedia; timing manual tetap bisa dipakai.':analysisState==='loading'?'Menganalisis audio asli…':'Upload audio untuk melihat waveform.';}
+   g.fillStyle='#9ba9bc';g.fillText('LYRICS',4,80);
+ }
+ function refresh(force=false){if(drag)return;const width=Math.min(6000,Math.max(240,Math.round(sc.clientWidth*zoom)));const key=[ly.value,duration(),offset(),zoom,analysisState,filteredBeats.length,el('sensitivity').value,el('beatMode').value].join('\u0001');
+   if(force||key!==lastKey||lastMap!==beatMap||width!==lastWidth){lastKey=key;lastMap=beatMap;lastWidth=width;track.style.width=width+'px';paint(width);const list=ordered();blocks.replaceChildren();el('tl71Select').replaceChildren();
+     list.forEach((r,j)=>{const opt=new Option((r.id+1)+'. '+(r.text.trim()||'(jeda)'),r.id);el('tl71Select').add(opt);const b=document.createElement('button');b.type='button';b.className='tl-block';b.dataset.id=r.id;b.textContent=r.text.trim()||'(jeda)';b.title=fmt(r.at)+' · '+r.text;b.style.left=(r.at/duration()*100)+'%';const end=list[j+1]?.at??duration();b.style.width=Math.max(0,(end-r.at)/duration()*100-.18)+'%';b.setAttribute('aria-pressed','false');b.disabled=busy();blocks.append(b);});
+     if(!list.some(r=>r.id===selected))selected=list[0]?.id??-1;if(selected>=0)choose(selected);else el('tl71At').value='0';
+   }
+   const tk=offset()+'|'+duration();if(tk!==lastTrimKey){lastTrimKey=tk;el('tl71In').value=round(offset());el('tl71Out').value=round(offset()+duration());}
+   const dis=busy();if(dis!==lastDisabled||force){lastDisabled=dis;root.querySelectorAll('button,input,select').forEach(x=>x.disabled=dis);}
+   el('tl71Undo').disabled=dis||!undo.length;el('tl71Set').disabled=el('tl71Mark').disabled=dis||selected<0;
+   const now=Math.max(0,Math.min(duration(),Number(seek.value)||0));el('tl71Playhead').style.left=(now/duration()*100)+'%';el('tl71Clock').textContent=fmt(now)+' / '+fmt(duration());
+ }
+ cv.addEventListener('click',e=>{if(busy())return;const r=cv.getBoundingClientRect();jump((e.clientX-r.left)/r.width*duration());refresh();});
+ blocks.addEventListener('pointerdown',e=>{const b=e.target.closest('.tl-block');if(!b||busy()||e.button!==0)return;e.preventDefault();const id=Number(b.dataset.id),r=ordered().find(x=>x.id===id);if(!r)return;choose(id);drag={id,at:r.at,start:e.clientX,width:track.getBoundingClientRect().width,b,pointer:e.pointerId,moved:false,target:r.at};b.setPointerCapture(e.pointerId);});
+ blocks.addEventListener('pointermove',e=>{if(!drag||drag.pointer!==e.pointerId)return;const dx=e.clientX-drag.start;if(Math.abs(dx)>4)drag.moved=true;if(!drag.moved)return;drag.target=round(Math.max(0,Math.min(duration()-.01,drag.at+dx/drag.width*duration())));drag.b.style.transform='translateX('+((drag.target-drag.at)/duration()*drag.width)+'px)';el('tl71At').value=drag.target.toFixed(2);});
+ function endDrag(e,cancel){if(!drag||drag.pointer!==e.pointerId)return;const d=drag;drag=null;d.b.style.transform='';if(cancel||busy()){refresh(true);return;}if(d.moved)move(d.id,d.target,true);else choose(d.id,true);}
+ blocks.addEventListener('pointerup',e=>endDrag(e,false));blocks.addEventListener('pointercancel',e=>endDrag(e,true));blocks.addEventListener('lostpointercapture',e=>endDrag(e,true));
+ blocks.addEventListener('keydown',e=>{const b=e.target.closest('.tl-block');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();choose(Number(b.dataset.id),true);}});
+ el('tl71Select').onchange=()=>choose(Number(el('tl71Select').value),true);
+ el('tl71Set').onclick=()=>move(selected,el('tl71At').valueAsNumber);
+ el('tl71Mark').onclick=()=>move(selected,Number(seek.value),true);
+ for(const [id,delta] of [['tl71Prev',-1],['tl71Next',1]])el(id).onclick=()=>{const list=ordered();if(!list.length)return;const n=list.findIndex(x=>x.id===selected);choose(list[Math.max(0,Math.min(list.length-1,n+delta))].id,true);};
+ for(const [id,m] of [['tl71Minus',1/1.5],['tl71Plus',1.5]])el(id).onclick=()=>{zoom=Math.max(1,Math.min(12,zoom*m));refresh(true);sc.scrollLeft=Math.max(0,Number(seek.value)/duration()*track.clientWidth-sc.clientWidth/2);};
+ el('tl71InHere').onclick=()=>el('tl71In').value=round(offset()+Number(seek.value));el('tl71OutHere').onclick=()=>el('tl71Out').value=round(offset()+Number(seek.value));
+ el('tl71Trim').onclick=()=>{if(busy())return;const a=round(el('tl71In').valueAsNumber),b=round(el('tl71Out').valueAsNumber),len=round(b-a);if(!Number.isFinite(a)||!Number.isFinite(b)||a<0||len<1||len>300||(hasAudio&&b>A.duration+.001)){msg('Trim tidak valid: durasi 1–300 detik, tidak boleh melewati akhir audio.');return;}
+   const previousOffset=offset(),all=rawRows(),keep=el('tl71Rebase').checked;let removed=0;const list=keep?all.map(r=>({...r,at:round(r.at+previousOffset-a)})).filter(r=>{if(r.at<0){removed++;return false;}return true;}):all;
+   if(removed&&!confirm(removed+' baris sebelum awal klip akan dilepas. Lanjut? Undo tersedia.'))return;
+   saveUndo();stop();el('offset').value=a;el('duration').value=len;writeRows(list);el('duration').dispatchEvent(new Event('input',{bubbles:true}));jump(0);refresh(true);msg('Trim diterapkan: '+fmt(a)+' – '+fmt(b)+(removed?' · '+removed+' baris dilepas.':'')+' · Undo tersedia.');
+ };
+ el('tl71Undo').onclick=()=>{if(busy()||!undo.length)return;const s=undo.pop();stop();el('offset').value=s.offset;el('duration').value=s.duration;ly.value=s.lyrics;ly.dispatchEvent(new Event('input',{bubbles:true}));jump(0);refresh(true);msg('Perubahan timeline terakhir dibatalkan.');};
+ // Lightweight UI refresh: no extra video render loop or decoder.
+ setInterval(()=>refresh(),120);window.addEventListener('resize',()=>refresh(true));refresh(true);
+})();
+</script>
 </body>
 </html>
 
