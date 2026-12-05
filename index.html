@@ -2754,6 +2754,560 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installProm
 
 })();
 </script>
+<script>
+(() => {
+  const menu = $('theme');
+
+  if ($('typeFont')) return;
+
+  const modes = [
+    'monoType',
+    'filmType',
+    'rgbType'
+  ];
+
+  [
+    'Mono Kinetic · V6.6',
+    'Editorial Film',
+    'Chromatic Type'
+  ].forEach((name,i)=>{
+    menu.add(new Option(name,modes[i]));
+    themes[modes[i]]={...themes.macro};
+  });
+
+  // Typography settings
+  const panel=document.createElement('div');
+
+  panel.innerHTML=`
+    <label>Typography font</label>
+
+    <select id="typeFont">
+      <option value="auto">
+        Auto · Recommended
+      </option>
+      <option value="sans">
+        Modern Sans
+      </option>
+      <option value="serif">
+        Elegant Serif
+      </option>
+      <option value="condensed">
+        Condensed Bold
+      </option>
+    </select>
+
+    <label>Text Motion
+      <output id="typeMotionVal">70%</output>
+    </label>
+
+    <input id="typeMotion"
+      type="range"
+      min="0" max="100" value="70">
+
+    <label>
+      <input id="typeOutline"
+        type="checkbox" checked>
+      Animated outline
+    </label>
+  `;
+
+  menu.after(panel);
+
+  const update=()=>
+    panel.hidden=!modes.includes(menu.value);
+
+  menu.addEventListener('change',update);
+
+  $('typeMotion').oninput=()=>{
+    $('typeMotionVal').textContent=
+      $('typeMotion').value+'%';
+  };
+
+  update();
+
+  const smooth=x=>{
+    x=clamp(x);
+    return x*x*(3-2*x);
+  };
+
+  // Font collection
+  const faces={
+    sans:'Inter, Roboto, Arial, sans-serif',
+
+    serif:'Georgia, "Times New Roman", serif',
+
+    condensed:
+      '"Roboto Condensed", "Arial Narrow", Roboto, sans-serif'
+  };
+
+  function font(
+    size,weight,italic,face
+  ){
+
+    ctx.font=
+      `${italic?'italic ':''}${weight} ${size}px ${face}`;
+  }
+
+  // Responsive typography layout
+  function layout(
+    words,size,weight,italic,
+    face,maxW,maxH
+  ){
+
+    let lines=[];
+
+    do{
+
+      font(size,weight,italic,face);
+
+      lines=[];
+
+      let line=[];
+
+      for(const word of words){
+
+        if(
+          line.length&&
+          ctx.measureText(
+            [...line,word].join(' ')
+          ).width>maxW
+        ){
+
+          lines.push(line);
+          line=[];
+        }
+
+        line.push(word);
+      }
+
+      if(line.length)lines.push(line);
+
+      if(
+        lines.every(l=>
+          ctx.measureText(l.join(' ')).width<=maxW
+        )&&
+        lines.length*size*1.16<=maxH
+      )break;
+
+      size*=.90;
+
+    }while(size>7);
+
+    return {
+      lines,
+      size,
+      weight,
+      italic,
+      face,
+      height:lines.length*size*1.16
+    };
+  }
+
+  // Neon typography rendering
+  function drawGroup(
+    group,y,count,color,
+    halo,outline,split
+  ){
+
+    font(
+      group.size,
+      group.weight,
+      group.italic,
+      group.face
+    );
+
+    for(let j=0;j<group.lines.length;j++){
+
+      const words=group.lines[j];
+
+      const full=words.join(' ');
+
+      const shown=words.slice(
+        0,
+        Math.max(
+          0,Math.min(words.length,count)
+        )
+      ).join(' ');
+
+      count-=words.length;
+
+      if(!shown)continue;
+
+      const yy=
+        y+(j+.5)*group.size*1.16;
+
+      const x=
+        -ctx.measureText(full).width/2;
+
+      ctx.textAlign='left';
+
+      // Chromatic aberration
+      if(split>0){
+
+        ctx.fillStyle='#ff346b';
+
+        ctx.fillText(
+          shown,x-split,yy
+        );
+
+        ctx.fillStyle='#28dfff';
+
+        ctx.fillText(
+          shown,x+split,yy
+        );
+      }
+
+      ctx.fillStyle=color;
+      ctx.strokeStyle=color;
+
+      ctx.lineJoin='round';
+
+      ctx.lineWidth=
+        Math.max(1,group.size*.025);
+
+      ctx.shadowColor=color;
+
+      ctx.shadowBlur=halo*c.width/W;
+
+      if(outline){
+
+        ctx.strokeText(shown,x,yy);
+
+      }else{
+
+        ctx.fillText(shown,x,yy);
+      }
+
+      ctx.shadowBlur=0;
+
+      if(outline){
+
+        ctx.strokeText(shown,x,yy);
+      }
+    }
+  }
+
+  // Cinematic typography engine
+  function typography(
+    mode,t,e,b,G,Z,S,Q
+  ){
+
+    const u=Math.min(W,H);
+
+    const motion=
+      val('typeMotion')/100;
+
+    const film=mode==='filmType';
+
+    const rgb=mode==='rgbType';
+
+    // Background
+    rect(
+      0,0,W,H,
+      film?'#100d0a':
+      rgb?'#080614':
+      '#000000'
+    );
+
+    if(film||rgb){
+
+      const bg=
+        ctx.createRadialGradient(
+          W*.5,H*.48,0,
+          W*.5,H*.48,
+          Math.hypot(W,H)*.65
+        );
+
+      bg.addColorStop(
+        0,film?'#34271b':'#1a1236'
+      );
+
+      bg.addColorStop(1,'#050407');
+
+      rect(0,0,W,H,bg);
+    }
+
+    // Film grain
+    if(film){
+
+      ctx.fillStyle=
+        'rgba(255,235,206,.12)';
+
+      for(let k=0;k<Math.round(90*Q);k++){
+
+        const x=(
+          k*173.71+
+          Math.floor(t*12)*51.31
+        )%W;
+
+        const y=(
+          k*97.13+
+          Math.floor(t*12)*37.17
+        )%H;
+
+        ctx.fillRect(x,y,1.3,1.3);
+      }
+    }
+
+    // Detect active lyric
+    let i=rows.findIndex(
+      r=>r.at>t
+    )-1;
+
+    if(i===-2)i=rows.length-1;
+
+    const r=rows[i];
+
+    if(!r||!r.text.trim())return;
+
+    const dt=Math.max(0,t-r.at);
+
+    const span=Math.max(
+      .15,
+      (rows[i+1]?.at??duration())-r.at
+    );
+
+    const typing=Math.max(
+      .08,span*val('speed')/100
+    );
+
+    // Word-by-word animation
+    const words=r.text.trim()
+      .split(/\s+/)
+      .map(w=>film?w:w.toUpperCase());
+
+    const n=Math.min(
+      words.length,
+      1+Math.floor(
+        dt/typing*words.length
+      )
+    );
+
+    // Automatic keyword emphasis
+    const heroCount=
+      words.length>=4?2:1;
+
+    const top=
+      words.slice(0,-heroCount);
+
+    const hero=
+      words.slice(-heroCount);
+
+    const heroShown=
+      Math.max(0,n-top.length);
+
+    const heroAge=Math.max(
+      0,
+      dt-typing*top.length/words.length
+    );
+
+    const reveal=smooth(heroAge/.25);
+
+    const entry=smooth(dt/.32);
+
+    const idle=smooth(
+      (dt-typing)/.55
+    );
+
+    const face=faces[
+      $('typeFont').value==='auto'
+      ?(film?'serif':rgb?'condensed':'sans')
+      :$('typeFont').value
+    ];
+
+    const factor=clamp(
+      val('font')/34,.55,2.1
+    );
+
+    // Small supporting typography
+    const normal=layout(
+      top,
+      u*.046*factor,
+      400,false,
+      film?faces.sans:face,
+      W*.78,H*.21
+    );
+
+    // Large bold typography
+    const main=layout(
+      hero,
+      u*.105*factor,
+      film?600:900,
+      !rgb,face,
+      W*.80,H*.30
+    );
+
+    const gap=
+      top.length?u*.017:0;
+
+    const total=
+      normal.height+
+      gap+
+      main.height;
+
+    // Dynamic text glow
+    const glowAmount=clamp(
+      val('lyricGlow')/100,
+      0,1.6
+    );
+
+    const halo=
+      u*.023*glowAmount*
+      (.35+G*.65+b*.25);
+
+    const outline=
+      $('typeOutline').checked&&
+      !film&&
+      i%3===2&&
+      reveal<.76;
+
+    // Smooth camera movement
+    ctx.save();
+
+    ctx.translate(
+
+      W/2+
+      u*.012*motion*Math.sin(t*.51)+
+      b*S*motion*4*Math.sin(t*41),
+
+      H*.49+
+      u*.008*motion*Math.cos(t*.38)
+    );
+
+    ctx.rotate(
+      (film?.017:rgb?.035:0)*
+      motion*Math.sin(t*.72)
+    );
+
+    const zoom=
+      1+motion*(
+        Z*.08*(entry-idle)+
+        b*S*(rgb?.075:.035)
+      );
+
+    ctx.scale(zoom,zoom);
+
+    ctx.textBaseline='middle';
+
+    ctx.globalAlpha=.45+.55*entry;
+
+    // Supporting lyrics
+    drawGroup(
+      normal,
+      -total/2,
+      Math.min(n,top.length),
+      film?'#cbb99d':'#ededed',
+      halo*.45,
+      false,0
+    );
+
+    const y=
+      -total/2+
+      normal.height+
+      gap;
+
+    // Mask reveal animation
+    if(heroShown){
+
+      ctx.save();
+
+      ctx.translate(
+        0,
+        (1-reveal)*main.size*.28*motion
+      );
+
+      ctx.beginPath();
+
+      ctx.rect(
+        -W/2,
+        y-main.size*.3,
+        W,
+        (main.height+main.size*.6)*
+        (1-motion+motion*reveal)
+      );
+
+      ctx.clip();
+
+      drawGroup(
+        main,
+        y,
+        heroShown,
+        film?'#f6e6cc':'#ffffff',
+        halo,
+        outline,
+        rgb?motion*(1.5+8*b*S):0
+      );
+
+      ctx.restore();
+    }
+
+    // Editorial decorative line
+    if(film&&heroShown){
+
+      ctx.fillStyle=
+        'rgba(222,192,146,.6)';
+
+      ctx.fillRect(
+        -u*.055,
+        total/2+u*.045,
+        u*.11,
+        1.3
+      );
+    }
+
+    ctx.restore();
+  }
+
+  // Integration with existing presets
+  const oldMacro=renderMacro;
+
+  const oldRender=render;
+
+  let typeFrame=null;
+
+  renderMacro=function(
+    P,t,e,b,beat,G,Z,S,Q
+  ){
+
+    if(typeFrame){
+
+      return typography(
+        typeFrame,t,e,b,G,Z,S,Q
+      );
+    }
+
+    return oldMacro(
+      P,t,e,b,beat,G,Z,S,Q
+    );
+  };
+
+  render=function(now){
+
+    const mode=menu.value;
+
+    if(!modes.includes(mode)){
+
+      return oldRender(now);
+    }
+
+    typeFrame=mode;
+
+    menu.value='macro';
+
+    try{
+
+      return oldRender(now);
+
+    }finally{
+
+      menu.value=mode;
+
+      typeFrame=null;
+    }
+  };
+
+})();
+</script>
 </body>
 </html>
 
