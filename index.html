@@ -4031,6 +4031,81 @@ el('v72Load').onclick=()=>{try{const raw=localStorage.getItem('studio-look-v72')
 document.title='Coding Lyric Studio V7.2';const sub=document.querySelector('header small');if(sub)sub.textContent='V7.2 · Creative Freedom';
 })();
 </script>
+<style>
+#v73{margin-top:16px;padding:13px;border:1px solid var(--line);border-radius:14px;background:#10161e}#v73 h2{margin:0 0 8px}#v73 .v73row{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}#v73 .v73row button{flex:1;min-width:100px}#v73 .v73check{display:flex;align-items:center;gap:8px}#v73 .v73check input{width:auto}#v73 small{display:block;margin:6px 0;color:var(--muted)}#v73Status{font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--accent);margin-top:10px}#v73 details{margin-top:10px}#v73 summary{cursor:pointer;color:var(--muted)}#v73Table{max-height:200px;overflow:auto;font-size:12px;white-space:pre-wrap}
+</style>
+<script>
+(()=>{
+'use strict';
+const el=id=>document.getElementById(id),menu=el('theme');
+if(el('v73')||!menu||!el('v72')||!el('v72Scene'))return;
+const MODE='wordFocus73';
+menu.add(new Option('AI Word Focus · Karaoke',MODE));
+themes[MODE]={...themes.macro};
+el('v72Scene').add(new Option('AI Word Focus · Karaoke',MODE));
+const gallery=el('v7Gallery');
+if(gallery){const card=document.createElement('button');card.type='button';card.dataset.preset=MODE;card.innerHTML='<span class="v7-thumb" style="background:#111a26;color:#88f2d1">FEEL · EVERY · WORD</span><span>AI Word Focus</span>';card.onclick=()=>{if(!menu.disabled){menu.value=MODE;menu.dispatchEvent(new Event('change',{bubbles:true}));}};gallery.append(card);menu.addEventListener('change',()=>card.setAttribute('aria-pressed',String(menu.value===MODE)));}
+const panel=document.createElement('section');panel.id='v73';panel.innerHTML=`
+<h2>Advanced AI · V7.3</h2><small>Timing kata berasal dari hasil Whisper pada klip yang sama. Smart Beat dan Auto Edit memakai analisis audio; bukan model AI terpisah.</small>
+<div class="v73row"><button type="button" id="v73Sync" class="primary">Analisis / sync vokal</button><button type="button" id="v73Focus">Pilih Word Focus</button></div>
+<label>Word Focus · gaya teks</label><select id="v73Look"><option value="karaoke">Karaoke · highlight kata aktif</option><option value="reveal">Word reveal · kata muncul</option><option value="hero">Hero word · satu kata besar</option></select>
+<label>Warna kata aktif</label><input type="color" id="v73Color" value="#85f4d0">
+<label>Offset kata (ms) · positif = lebih lambat</label><input type="number" id="v73Offset" min="-1500" max="1500" step="20" value="0">
+<label class="v73check"><input type="checkbox" id="v73Gap" checked> Zoom out saat jeda timestamp vokal (Word Focus)</label>
+<label>Jeda vokal minimum (detik)</label><input type="number" id="v73GapMin" min="0.15" max="2" step="0.05" value="0.45">
+<label class="v73check"><input type="checkbox" id="v73Smart"> Smart Beat · adaptif untuk semua preset</label>
+<label>Auto editing</label><select id="v73AutoMode"><option value="focus">Word Focus · prioritas timing</option><option value="mix">Cinematic Mix · pergantian preset</option></select>
+<div class="v73row"><button type="button" id="v73Auto" class="primary">Terapkan Auto Edit</button><button type="button" id="v73Undo" disabled>Undo Auto Edit</button></div>
+<small>Auto Edit tidak mengubah lirik, trim, atau file. Mix menyusun scene menurut timestamp lirik dan intensitas audio, bukan mengenali verse/chorus secara pasti. Timing kata presisi hanya pada Word Focus.</small>
+<div id="v73Status" role="status">Jalankan AI Vocal Sync untuk memperoleh timestamp kata.</div><details><summary>Diagnostik timing kata</summary><pre id="v73Table"></pre></details>`;
+el('v72').after(panel);
+const say=s=>el('v73Status').textContent=s, num=id=>Number(el(id).value), value=id=>el(id).value, smooth=x=>{x=clamp(x);return x*x*(3-2*x);};
+const change=x=>x.dispatchEvent(new Event('change',{bubbles:true}));
+const input=x=>x.dispatchEvent(new Event('input',{bubbles:true}));
+let data=null, lastStatus='', lastKey='', mapped=null, backup=null;
+const key=()=>[loadId,offset(),duration(),el('lyrics').value,el('convert').checked].join('\u0001');
+const norm=s=>wordsOf(s).join('');
+// Keep original word timestamps. Multiword chunks and missing end times are marked estimated.
+function readWords(result,clip){const out=[];for(const ch of result?.chunks||[]){const ts=ch.timestamp||[],a=ts[0],z=ts[1],raw=String(ch.text||'').trim().split(/\s+/).filter(Boolean);if(!Number.isFinite(a)||a<0||a>=clip||!raw.length)continue;const exact=raw.length===1&&Number.isFinite(z)&&z>=a;const end=clamp(Number.isFinite(z)&&z>=a?z:a+.25,a,clip);raw.forEach((w,i)=>{const v=norm(w);if(v)out.push({v,raw:w,start:a+(end-a)*i/raw.length,end:a+(end-a)*(i+1)/raw.length,exact});});}return out.sort((a,b)=>a.start-b.start);}
+// Monotonic matching within each timestamped line. Never label inferred times as measured.
+function build(result,clip){const heard=readWords(result,clip);let count=0,exact=0,estimated=0;const list=rows.map((r,i)=>{const a=r.at,z=Math.max(a+.02,Math.min(clip,rows[i+1]?.at??clip));const words=r.text.trim().split(/\s+/).filter(Boolean);const candidates=heard.filter(w=>w.start>=a-.065&&w.start<z-.015);let j=0;const ws=words.map((raw,k)=>{const v=norm(raw);let found=-1;for(let q=j;q<Math.min(candidates.length,j+7);q++){if(v&&candidates[q].v===v){found=q;break;}}if(found>=0){const h=candidates[found];j=found+1;count++;if(h.exact)exact++;else estimated++;return {raw,start:Math.max(a,h.start),end:Math.min(z,Math.max(h.start+.02,h.end)),measured:h.exact};}estimated++;return {raw,start:null,end:null,measured:false};});
+// Interpolate only missing words, bounded by nearby known starts and row end.
+for(let k=0;k<ws.length;){if(ws[k].start!==null){k++;continue;}let end=k;while(end<ws.length&&ws[end].start===null)end++;const lo=k?Math.min(z,ws[k-1].end):a,hi=end<ws.length?Math.max(lo,ws[end].start):z;for(let q=k;q<end;q++){ws[q].start=lo+(hi-lo)*(q-k)/(end-k);ws[q].end=lo+(hi-lo)*(q-k+1)/(end-k);}k=end;}
+return {a,z,words:ws};});return {list,heard,count,exact,estimated};}
+function showData(){if(!data){say('Belum ada timestamp kata. Jalankan AI Vocal Sync.');return;}if(data.key!==key()){el('v73Table').textContent='';say('Lirik, audio, trim atau mode kode berubah. Sinkronkan ulang; Word Focus menggunakan perkiraan sementara.');return;}say(`${data.exact} kata dengan timestamp Whisper · ${data.estimated} kata perkiraan. Periksa hasil karena pengenalan vokal lagu bisa meleset.`);el('v73Table').textContent=data.list.flatMap(r=>r.words.map(w=>`${w.start.toFixed(2)}–${w.end.toFixed(2)}  ${w.raw}${w.measured?'':'  ~'}`)).join('\n');}
+const oldSync=completeSync;
+completeSync=function(result,original,mode,clip){const ret=oldSync(result,original,mode,clip);try{data={...build(result,clip),key:key()};lastKey='';showData();}catch(err){data=null;say('Timing kata tidak tersedia: '+err.message);}return ret;};
+// Recover results if AI ran before this patch within the same open session.
+function validData(){return data&&data.key===key()?data:null;}
+function fallback(){const list=rows.map((r,i)=>{const a=r.at,z=Math.max(a+.02,rows[i+1]?.at??duration()),words=r.text.trim().split(/\s+/).filter(Boolean),len=Math.max(.02,(z-a)*val('speed')/100);return {a,z,words:words.map((raw,k)=>({raw,start:a+len*k/Math.max(1,words.length),end:a+len*(k+1)/Math.max(1,words.length),measured:false}))};});return {list,heard:[],exact:0};}
+function info(){const k=key()+'|'+val('speed');if(k!==lastKey){lastKey=k;mapped=validData()||fallback();showData();}return mapped||fallback();}
+// No audio separation: gaps are intervals with no recognized word timestamps.
+function vocalFocus(time,ds){const shift=clamp(num('v73Offset')/1000,-1.5,1.5),tt=time-shift;const min=clamp(num('v73GapMin')||.45,.15,2);const events=ds.heard.length?ds.heard:ds.list.flatMap(r=>r.words);let prev=null,next=null;for(const w of events){if(w.start<=tt){if(!prev||w.end>=prev.end)prev=w;}else{next=w;break;}}const before=prev?tt-prev.end:Infinity,after=next?next.start-tt:Infinity;if(before<=0)return 1;if(prev&&next&&next.start-prev.end<min)return 1;const down=prev?1-smooth(before/.35):0,up=next?1-smooth(after/.30):0;return Math.max(down,up);}
+function drawWords(time,e,b,G,Z,S){const ds=info(),shift=clamp(num('v73Offset')/1000,-1.5,1.5),tt=time-shift,u=Math.min(W,H);rect(0,0,W,H,'#070a10');const g=ctx.createRadialGradient(W*.5,H*.5,0,W*.5,H*.5,Math.hypot(W,H)*.6);g.addColorStop(0,'#1b2c38');g.addColorStop(1,'#050609');rect(0,0,W,H,g);let i=ds.list.findIndex(r=>r.a>tt)-1;if(i===-2)i=ds.list.length-1;const row=ds.list[i];if(!row||!row.words.length)return;
+const f=el('v73Gap').checked?vocalFocus(time,ds):1;const color=value('v73Color'),look=value('v73Look');let active=-1;row.words.forEach((w,k)=>{if(tt>=w.start)active=k;});const singing=active>=0&&tt<=row.words[active].end;let size=u*.080*clamp(val('font')/34,.7,1.5),groups=[];const setFont=()=>ctx.font=`800 ${size}px Inter, Roboto, Arial, sans-serif`;
+if(look==='hero'&&active>=0){const word=row.words[active].raw;size=u*.13;setFont();while(ctx.measureText(word).width>W*.78&&size>8){size*=.9;setFont();}groups=[[{raw:word,k:active}]];}else{for(let tries=0;tries<40;tries++){setFont();groups=[];let line=[];for(let k=0;k<row.words.length;k++){const w={raw:row.words[k].raw,k};if(line.length&&ctx.measureText([...line,w].map(x=>x.raw).join(' ')).width>W*.77){groups.push(line);line=[];}line.push(w);}if(line.length)groups.push(line);if(groups.length*size*1.24<H*.62&&groups.every(l=>ctx.measureText(l.map(x=>x.raw).join(' ')).width<=W*.77))break;size*=.91;}}
+ctx.save();try{ctx.translate(W/2+Math.sin(time*.38)*u*.012,H*.49+Math.cos(time*.31)*u*.008);const zoom=.89+f*(.11+Z*.12)+b*S*.028;ctx.scale(zoom,zoom);ctx.textBaseline='middle';ctx.textAlign='left';setFont();const h=size*1.25,space=ctx.measureText(' ').width;groups.forEach((line,j)=>{let x=-ctx.measureText(line.map(w=>w.raw).join(' ')).width/2;const y=(j-(groups.length-1)/2)*h;for(const w of line){const width=ctx.measureText(w.raw).width;if(look!=='reveal'||w.k<=active){const on=w.k===active&&singing;ctx.fillStyle=on?color:w.k<=active?'#f3f6fb':'#566373';ctx.shadowColor=on?color:'#ffffff';ctx.shadowBlur=on?size*.23*val('lyricGlow')/100*c.width/W:0;ctx.globalAlpha=on?1:.82;ctx.fillText(w.raw,x,y);ctx.shadowBlur=0;}x+=width+space;}});}finally{ctx.restore();}}
+function selectFocus(){menu.value=MODE;change(menu);if(el('v7Tab2'))el('v7Tab2').click();}
+el('v73Focus').onclick=selectFocus;
+el('v73Sync').onclick=()=>{if(recording||syncBusy)return;if(el('convert').checked){say('Matikan Ubah lirik ke gaya kode dulu untuk Word Focus.');return;}if(el('v7Tab1'))el('v7Tab1').click();el('syncAI').click();};
+// Auto Edit uses measured audio energy + vocal intervals; no verse/chorus claim.
+function energyAt(time){if(!beatMap||!beatMap.wide?.length)return null;return clamp(beatMap.wide[Math.min(beatMap.wide.length-1,Math.max(0,Math.floor((offset()+time)/beatMap.step)))]/Math.max(.001,beatMap.ref));}
+function avg(a,z){let sum=0,n=0;for(let q=a;q<z;q+=.12){const v=energyAt(q);if(v!==null){sum+=v;n++;}}return n?sum/n:null;}
+function set(id,v){const x=el(id);if(!x)return;if(x.type==='checkbox')x.checked=!!v;else x.value=v;input(x);change(x);}
+const autoFields=['theme','v72Hybrid','v72Schedule','v72Transition','v72TransTime','v73Smart','v73Gap'];
+el('v73Auto').onclick=()=>{if(recording||syncBusy)return;if(!hasAudio){say('Upload audio sebelum Auto Edit.');return;}if(!validData()){say('Jalankan AI Vocal Sync ulang dulu agar Auto Edit memakai timestamp vokal.');return;}if(value('v73AutoMode')==='mix'&&!beatMap){say('Analisis beat belum siap. Tunggu waveform audio atau pilih Word Focus.');return;}backup=Object.fromEntries(autoFields.map(id=>[id,el(id).type==='checkbox'?el(id).checked:el(id).value]));set('v73Smart',true);set('v73Gap',true);set('v72Transition','fade');set('v72TransTime',.25);if(value('v73AutoMode')==='focus'){set('v72Hybrid',false);set('theme',MODE);say('Auto Edit Word Focus aktif. Timing lirik dan audio tidak diubah.');}else{const available=id=>[...menu.options].some(o=>o.value===id),pick=(id)=>available(id)?id:MODE;const ds=validData();let list=[{at:0,mode:MODE}],last=0;for(let j=0;j<ds.list.length;j++){const a=ds.list[j].a;if(a-last<3.5||a>=duration()-.5)continue;const z=Math.min(duration(),a+3.5);const level=avg(a,z),activity=ds.heard.filter(w=>w.start>=a&&w.start<z).length;const mode=activity<2?pick('filmType'):level>.72?pick('macro'):level<.35?pick('monoType'):MODE;if(mode!==list.at(-1).mode){list.push({at:a,mode});last=a;}}set('v72Schedule',list.map(s=>s.at.toFixed(2)+' | '+s.mode).join('\n'));set('v72Hybrid',true);set('theme',MODE);say(`Auto Mix: ${list.length} scene berdasarkan energi dan timestamp. Preset selain Word Focus tetap memakai timing baris.`);}el('v73Undo').disabled=false;};
+el('v73Undo').onclick=()=>{if(!backup||recording||syncBusy)return;for(const [id,v] of Object.entries(backup))set(id,v);backup=null;el('v73Undo').disabled=true;say('Pengaturan sebelum Auto Edit dipulihkan.');};
+// Determine actual scheduled mode before passing to the existing V7.2 pipeline.
+let cachedSchedule='',sceneList=[];function sceneAt(time){if(!el('v72Hybrid').checked)return {mode:menu.value,at:0};const raw=value('v72Schedule');if(raw!==cachedSchedule){cachedSchedule=raw;sceneList=raw.split(/\r?\n/).map(l=>l.match(/^\s*(\d+(?:\.\d+)?)\s*\|\s*([\w-]+)\s*$/)).filter(Boolean).map(m=>({at:Number(m[1]),mode:m[2]})).filter(s=>[...menu.options].some(o=>o.value===s.mode)).sort((a,b)=>a.at-b.at);}let chosen={mode:menu.value,at:0};for(const s of sceneList){if(s.at>time)break;chosen=s;}return chosen;}
+const oldMacro=renderMacro,oldRender=render;let focusFrame=false;
+renderMacro=function(P,time,e,b,beat,G,Z,S,Q){if(focusFrame)return drawWords(time,e,b,G,Z,S);return oldMacro(P,time,e,b,beat,G,Z,S,Q);};
+render=function(now){const time=clamp(current(),0,recording?clipEnd:duration()),chosen=sceneAt(time),original=menu.value,hybrid=el('v72Hybrid').checked,rawSchedule=value('v72Schedule'),shake=el('shake').value,particles=el('particles').value;focusFrame=chosen.mode===MODE;try{if(el('v73Smart').checked){const level=energyAt(time);if(level!==null){el('shake').value=Math.round(Number(shake)*(.40+.60*level));el('particles').value=Math.round(Number(particles)*(.55+.45*level));}}if(focusFrame){menu.value='macro';// Replace only the active scheduled AI scene with macro for dispatch, preserving its start for V7.2 transitions.
+if(hybrid){el('v72Schedule').value=rawSchedule.replace(/(\|\s*)wordFocus73\s*$/gm,'$1macro');}}return oldRender(now);}finally{menu.value=original;el('v72Hybrid').checked=hybrid;if(focusFrame&&hybrid)el('v72Schedule').value=rawSchedule;el('shake').value=shake;el('particles').value=particles;focusFrame=false;}};
+// Refresh status when the editor changes, including timeline changes and new files.
+let lastPoll=0;function monitor(now){if(now-lastPoll>350){lastPoll=now;const k=key()+'|'+val('speed');if(k!==lastKey){info();}el('v73Undo').disabled=!backup||recording||syncBusy;}requestAnimationFrame(monitor);}requestAnimationFrame(monitor);
+document.title='Coding Lyric Studio V7.3';const sub=document.querySelector('header small');if(sub)sub.textContent='V7.3 · Advanced AI';
+})();
+</script>
 </body>
 </html>
 
