@@ -4106,6 +4106,111 @@ let lastPoll=0;function monitor(now){if(now-lastPoll>350){lastPoll=now;const k=k
 document.title='Coding Lyric Studio V7.3';const sub=document.querySelector('header small');if(sub)sub.textContent='V7.3 · Advanced AI';
 })();
 </script>
+<style>
+#v80Panel{margin:14px 0;padding:14px;border:1px solid #303e49;border-radius:14px;background:#101720;color:#e8f2f8}
+#v80Panel h3{margin:0 0 4px;font-size:15px;color:#83ebc9}#v80Panel small{display:block;line-height:1.5;color:#a5b4c5}
+#v80Panel .v80modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:10px 0}
+#v80Panel .v80modes button{font-size:11px;padding:7px 3px;min-width:0;overflow-wrap:anywhere}
+#v80Panel .v80modes button[aria-pressed=true]{border-color:#83ebc9;background:#203b35;color:#83ebc9}
+#v80Panel progress{width:100%;height:9px;accent-color:#83ebc9}#v80Panel .v80stats{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#afc2d0;margin:10px 0 4px}
+#v80Panel .v80grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}#v80Panel input,#v80Panel select{max-width:100%;min-width:0;width:100%;box-sizing:border-box}#v80Panel [type=checkbox]{width:auto}
+#v80Panel #v80Note,#v80Panel #v80Estimate{margin:8px 0;overflow-wrap:anywhere}#v80Panel #v80Bench{width:100%;margin:7px 0}
+</style>
+<script>
+(()=>{
+'use strict';
+const el=id=>document.getElementById(id);
+if(el('v80Panel'))return;
+const quality=el('quality'), fps=el('fps'), preview=el('previewQuality'), format=el('format'), go=el('export');
+if(!quality||!fps||!preview||!format||!go||typeof render!=='function')return;
+for(const [v,label] of [[1440,'1440p · 2K'],[2160,'2160p · 4K']])if(![...quality.options].some(o=>Number(o.value)===v))quality.add(new Option(label,v));
+if(![...preview.options].some(o=>o.value==='360'))preview.add(new Option('360p · Hemat RAM','360'),0);
+const panel=document.createElement('div');panel.id='v80Panel';
+panel.innerHTML=`<h3>Advanced Rendering V8.0</h3><small>Mode performa mengatur preview dan pilihan ekspor; efek visual tetap dipertahankan.</small>
+<div class="v80modes"><button type="button" data-v80="performance">Performance</button><button type="button" data-v80="balanced">Balanced</button><button type="button" data-v80="ultra">Ultra</button></div>
+<input type="hidden" id="v80Mode" value="balanced">
+<div class="v80grid"><div><label for="v80Bitrate">Video bitrate</label><select id="v80Bitrate"><option value="auto">Auto</option><option value="custom">Custom</option></select></div><div><label for="v80Mbps">Mbps (custom)</label><input type="number" id="v80Mbps" min="1" max="80" step="1" value="12"></div>
+<div><label for="v80Audio">Audio target</label><select id="v80Audio"><option value="128">128 kbps</option><option value="192" selected>192 kbps</option><option value="256">256 kbps</option><option value="320">320 kbps</option></select></div><div><label for="v80PreviewFps">Preview FPS cap</label><select id="v80PreviewFps"><option value="24">24</option><option value="30" selected>30</option><option value="45">45</option><option value="60">60</option></select></div></div>
+<label><input type="checkbox" id="v80Large"> Izinkan ekspor besar (2K/4K atau estimasi &gt; 160 MB)</label>
+<small id="v80Estimate"></small><button type="button" id="v80Bench">Tes kemampuan preview</button><small id="v80BenchResult">Benchmark tidak menguji encoder video.</small>
+<div class="v80stats"><span id="v80Phase" role="status">Siap</span><span id="v80Percent">0%</span></div><progress id="v80Progress" max="100" value="0"></progress><small id="v80Note" role="status">Ekspor real-time. Biarkan tab tetap aktif.</small>`;
+go.parentElement.before(panel);
+const num=id=>Number(el(id).value);
+const modes={performance:{preview:360,fps:30,res:720,cap:24,audio:128},balanced:{preview:480,fps:60,res:1080,cap:30,audio:192},ultra:{preview:720,fps:60,res:2160,cap:60,audio:320}};
+const mem=Number(navigator.deviceMemory)||0;
+let job=null,bench=null,lastPreview=0;
+const note=s=>el('v80Note').textContent=s;
+const progress=(p,phase)=>{p=Math.max(0,Math.min(100,p));el('v80Progress').value=p;el('v80Percent').textContent=Math.floor(p)+'%';el('v80Phase').textContent=phase;};
+function set(id,value){const x=el(id);x.value=String(value);x.dispatchEvent(new Event('change',{bubbles:true}));}
+function highlight(){for(const b of panel.querySelectorAll('[data-v80]'))b.setAttribute('aria-pressed',String(b.dataset.v80===el('v80Mode').value));}
+function params(){const res=Number(quality.value),rate=Number(fps.value),long=Math.round(res*16/9/2)*2,land=el('orientation').value==='landscape';const auto={720:6,1080:12,1440:22,2160:40};const mbps=el('v80Bitrate').value==='custom'?Math.max(1,Math.min(80,num('v80Mbps')||12)):Math.min(80,(auto[res]||12)*Math.max(.65,rate/30*.85));const audio=num('v80Audio')*1000;const length=Math.max(0,hasAudio?Math.min(duration(),A.duration-offset()):duration());return {res,rate,width:land?long:res,height:land?res:long,video:Math.round(mbps*1e6),audio,length,estimate:(mbps*1e6+(hasAudio?audio:0))*length/8/1e6};}
+function pick(mode){if(typeof MediaRecorder==='undefined')return [];const mp=['video/mp4','video/mp4;codecs=avc1.42001E,mp4a.40.2'],web=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm'];return (mode==='mp4'?mp:mode==='webm'?web:[...mp,...web]).filter(x=>{try{return MediaRecorder.isTypeSupported(x);}catch{return false;}});}
+function refresh(){const p=params();el('v80Mbps').disabled=!!job||el('v80Bitrate').value!=='custom';el('v80Estimate').textContent=`${p.width} × ${p.height} · ${p.rate} FPS target · ${(p.video/1e6).toFixed(1)} Mbps · estimasi ${p.estimate.toFixed(1)} MB. ${mem?'RAM indikatif '+mem+' GB. ':''}${pick(format.value).length?'Codec tersedia menurut browser.':'Format belum terdeteksi kompatibel.'}`;highlight();}
+for(const b of panel.querySelectorAll('[data-v80]'))b.onclick=()=>{if(job||bench||syncBusy)return;const m=modes[b.dataset.v80];el('v80Mode').value=b.dataset.v80;set('fps',m.fps);set('previewQuality',m.preview);set('quality',m.res);set('v80PreviewFps',m.cap);set('v80Audio',m.audio);set('v80Bitrate','auto');refresh();};
+for(const id of ['quality','fps','format','orientation','duration','offset','v80Bitrate','v80Mbps','v80Audio','v80Mode']){el(id).addEventListener('change',refresh);}
+el('file').addEventListener('change',()=>setTimeout(refresh,500));A.addEventListener('loadedmetadata',refresh);
+// Keep V6 frame limiter and every installed preset/FX wrapper. Only capture after their full draw.
+const previousRender=render;
+render=function(now){
+ if(!job&&!bench){const cap=num('v80PreviewFps')||30;if(lastPreview&&now-lastPreview<1000/cap-2){requestAnimationFrame(render);return;}lastPreview=now;}
+ const result=previousRender(now);
+ if(lastRender!==now)return result;
+ if(bench){bench.frames++;if(now-bench.start>=1800){const rate=bench.frames*1000/(now-bench.start);el('v80BenchResult').textContent=`Preview ${c.width}×${c.height}: ${rate.toFixed(1)} FPS. Saran: ${rate<27?'Performance · 720p/30':rate<50?'Balanced · 720p/30 atau 1080p/30':'Balanced · coba 720p/60; uji ekspor sebelum 1080p/60'}. Ini bukan hasil FPS file.`;bench=null;el('v80Bench').disabled=false;}}
+ if(job&&recording&&job.started){if(job.track&&job.manual)try{job.track.requestFrame();}catch(err){abort('Capture gagal: '+err.message);}if(job&&!job.error){job.frames++;if(now-job.lastUI>180){job.lastUI=now;const elapsed=Math.max(.1,(now-job.started)/1000);progress(t/job.p.length*100,'Merekam');note(`Render ${Math.round(job.frames/elapsed)} FPS (perkiraan) · ${timeText(t)} / ${timeText(job.p.length)} · ${job.mime.split(';')[0]}`);}}}
+ return result;
+};
+el('v80Bench').onclick=()=>{if(job||recording||syncBusy||bench)return;pause();bench={start:performance.now(),frames:0};el('v80Bench').disabled=true;el('v80BenchResult').textContent='Mengukur render preset saat ini…';};
+const previousLock=lock;
+lock=function(on){previousLock(on);for(const x of panel.querySelectorAll('input,select,button'))x.disabled=on; if(!on)refresh();};
+// Keep cancellation and all error paths from leaking tracks or leaving the UI locked.
+function abort(message){if(!job)return;job.error=message;cancelled=true;job.aborted=true;if(recording)finish();else if(job.rec&&job.rec.state!=='inactive')job.rec.stop();}
+function cleanup(j){if(j.stream)j.stream.getVideoTracks().forEach(tr=>tr.stop());if(j.audioTrack)j.audioTrack.stop();if(j===job){job=null;recording=false;pause();lock(false);resizeCanvas();refresh();}}
+function complete(j){if(j.done)return;j.done=true;const elapsed=Math.max(.1,(performance.now()-j.started)/1000);const error=j.error||(cancelled?'Ekspor dibatalkan.':null);try{if(error){progress(0,'Dihentikan');note(error);setStatus(error);return;}const blob=new Blob(j.chunks,{type:j.rec.mimeType||j.mime});if(!blob.size)throw Error('Encoder tidak menghasilkan file.');const ext=blob.type.includes('mp4')?'mp4':'webm';if(outputURL)URL.revokeObjectURL(outputURL);outputURL=URL.createObjectURL(blob);const a=el('download');a.href=outputURL;a.download=`lyric-studio-${j.p.height>j.p.width?'portrait':'landscape'}-${j.p.res}p-${j.p.rate}fps.${ext}`;a.style.display='inline-block';a.textContent=`↓ Download ${ext.toUpperCase()} (${(blob.size/1e6).toFixed(1)} MB)`;progress(100,'Selesai');note(`Render rata-rata ~${Math.round(j.frames/elapsed)} FPS; target ${j.p.rate}. Ini bukan FPS metadata video. Codec: ${j.rec.mimeType||j.mime}.`);setStatus('Ekspor selesai. Klik Download.');}catch(err){progress(0,'Gagal');note(err.message);setStatus(err.message);}finally{j.chunks.length=0;cleanup(j);}}
+go.onclick=async()=>{
+ if(job||recording||syncBusy||bench||go.disabled)return;
+ const p=params();if(!Number.isFinite(p.length)||p.length<.1){note('Durasi atau offset audio tidak valid.');return;}
+ if(!c.captureStream||typeof MediaRecorder==='undefined'){note('Browser tidak mendukung MediaRecorder/captureStream.');return;}
+ if((p.res>=1440||p.estimate>160)&&!el('v80Large').checked){note('Ekspor besar: aktifkan izin ekspor besar atau turunkan resolusi/bitrate. 4K membutuhkan encoder dan RAM yang memadai.');return;}
+ if(p.estimate>500){note('Estimasi lebih dari 500 MB. Potong klip atau turunkan bitrate agar tidak memenuhi RAM.');return;}
+ const candidates=pick(format.value);if(!candidates.length){note('Codec tidak tersedia. Coba WebM atau browser lain.');return;}
+ const j={p,stream:null,track:null,manual:false,rec:null,chunks:[],bytes:0,frames:0,started:0,lastUI:0,error:null,aborted:false,done:false};job=j;
+ cancelled=false;lock(true);el('cancel').disabled=false;el('download').style.display='none';progress(0,'Menyiapkan');note('Menyiapkan audio dan encoder…');
+ try{
+  stop();parse();clipEnd=p.length;
+  if(hasAudio)await audioSetup();
+  if(analysisPromise&&analysisState==='loading')await analysisPromise;
+  if(j.aborted)throw Error(j.error||'Dibatalkan.');
+  if(document.hidden)throw Error('Buka tab aplikasi agar rendering berjalan.');
+  resizeCanvas(p.res);
+  // Ensure even dimensions for encoders, retaining the existing logical canvas coordinate system.
+  if(c.width!==p.width)c.width=p.width;if(c.height!==p.height)c.height=p.height;
+  // Draw initial image before activating capture; no blank initial frame.
+  await new Promise(resolve=>requestAnimationFrame(resolve));
+  if(j.aborted)throw Error(j.error||'Dibatalkan.');
+  j.stream=c.captureStream(0);j.track=j.stream.getVideoTracks()[0];j.manual=typeof j.track?.requestFrame==='function';
+  if(!j.manual){j.track?.stop();j.stream=c.captureStream(p.rate);j.track=j.stream.getVideoTracks()[0];}
+  if(hasAudio){j.audioTrack=dest.stream.getAudioTracks()[0].clone();j.stream.addTrack(j.audioTrack);}
+  let failure='';
+  for(const mime of candidates){try{j.rec=new MediaRecorder(j.stream,{mimeType:mime,videoBitsPerSecond:p.video,audioBitsPerSecond:p.audio});j.mime=mime;break;}catch(err){failure=err.message;}}
+  if(!j.rec)throw Error('Encoder menolak pengaturan: '+failure);
+  rec=j.rec;
+  rec.ondataavailable=e=>{if(e.data.size){j.bytes+=e.data.size;if(j.bytes>500e6){abort('Batas buffer 500 MB tercapai. Coba klip lebih pendek.');return;}j.chunks.push(e.data);}};
+  rec.onstop=()=>complete(j);
+  rec.onerror=e=>{j.error='Encoder gagal: '+(e.error?.message||'turunkan resolusi / FPS');cancelled=true;if(recording)finish();if(rec.state==='inactive')setTimeout(()=>complete(j),0);};
+  j.started=performance.now();recording=true;
+  rec.start(1000);
+  if(j.manual)j.track.requestFrame();
+  await start(0);
+  if(j.aborted){pause();return;}
+  progress(0,'Merekam');note('Biarkan tab aktif selama proses ekspor.');
+ }catch(err){j.error=j.error||err.message;cancelled=true;if(recording&&rec&&rec.state!=='inactive')finish();else if(j.rec&&j.rec.state!=='inactive')j.rec.stop();else{progress(0,'Gagal');note(j.error);setStatus(j.error);cleanup(j);}}
+};
+el('cancel').onclick=()=>abort('Ekspor dibatalkan.');
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&job)abort('Ekspor dihentikan karena tab tidak aktif. Ulangi dengan layar menyala.');});
+document.title='Coding Lyric Studio V8.0';const subtitle=document.querySelector('header small');if(subtitle)subtitle.textContent='V8.0 · Advanced Rendering';const head=document.querySelector('.v7-head span:last-child');if(head)head.textContent='STUDIO V8';
+refresh();
+})();
+</script>
 </body>
 </html>
 
