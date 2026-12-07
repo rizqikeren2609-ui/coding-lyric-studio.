@@ -4459,6 +4459,166 @@ const oldLock=lock;lock=function(on){oldLock(on);for(const item of controls.quer
 document.title='Coding Lyric Studio V8.2.1';const sub=document.querySelector('header small');if(sub)sub.textContent='V8.2.1 · Continuous Camera';
 })();
 </script>
+<script>
+(() => {
+  'use strict';
+  const el = id => document.getElementById(id);
+  const go = el('export'), panel = el('v80Panel');
+  if (!go || !panel || el('v83Info')) return;
+  const info = document.createElement('small');
+  info.id = 'v83Info';
+  info.style.cssText = 'display:block;color:#83ebc9;line-height:1.5;margin:8px 0';
+  info.textContent = 'V8.3 Audio Safe Export · audio diperiksa sebelum download.';
+  panel.append(info);
+  let job = null;
+  const msg = s => { info.textContent = s; el('v80Note').textContent = s; setStatus(s); };
+  const progress = (p, s) => { p = clamp(p,0,100); el('v80Progress').value=p; el('v80Percent').textContent=Math.floor(p)+'%'; el('v80Phase').textContent=s; };
+  const mp4 = ['video/mp4;codecs=avc1,mp4a.40.2','video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.42001f,mp4a.40.2','video/mp4;codecs=avc1.42001E,mp4a.40.2'];
+  const webm = ['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus'];
+  const supports = m => {try{return MediaRecorder.isTypeSupported(m);}catch{return false;}};
+  function candidates(mode){return (mode==='mp4'?mp4:mode==='webm'?webm:[...mp4,...webm]).filter(supports);}
+  const oldRender = render;
+  render = function(now){
+    const result = oldRender(now);
+    const j=job;
+    if(j && j.running && lastRender===now){
+      if(j.manual)try{j.track.requestFrame();}catch(e){abort('Capture gagal: '+e.message);return result;}
+      j.frames++;
+      if(now-j.ui>200){j.ui=now;progress(t/j.length*95,'Merekam');info.textContent=`Merekam ${t.toFixed(1)} / ${j.length.toFixed(1)} s · ${Math.round(j.frames/Math.max(.1,(performance.now()-j.clock)/1000))} FPS render`;}
+    }
+    return result;
+  };
+  const oldFinish=finish;
+  finish=function(){
+    if(!job)return oldFinish();
+    const j=job;
+    j.running=false;
+    recording=false;
+    // Finalize recorder before pausing media. Keep its audio track alive until onstop.
+    if(j.rec && j.rec.state!=='inactive')j.rec.stop();
+    pause();
+  };
+  function abort(reason){
+    if(!job)return;
+    const j=job;j.error=reason;cancelled=true;
+    if(j.rec && j.rec.state!=='inactive')finish();
+  }
+  function cleanup(j){
+    if(j.destination){try{analyser.disconnect(j.destination);}catch{}j.destination.stream.getTracks().forEach(x=>x.stop());}
+    if(j.stream)j.stream.getVideoTracks().forEach(x=>x.stop());
+    if(j===job){job=null;recording=false;pause();el('v80PreviewFps').value=j.oldCap;lock(false);resizeCanvas();}
+  }
+  // Decode the finished file, not the source. Missing/short or fully silent audio is rejected.
+  async function validateAudio(blob,expected){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    const decoder=new AC();
+    try{
+      let audio;
+      try{audio=await decoder.decodeAudioData(await blob.arrayBuffer());}
+      catch(e){throw Error('Audio ekspor tidak bisa diverifikasi oleh browser. Coba format WebM atau browser lain.');}
+      if(audio.duration<expected-Math.max(.35,expected*.025))throw Error(`Audio terpotong (${audio.duration.toFixed(2)} dari ${expected.toFixed(2)} detik). File tidak diunduh. Coba WebM atau 720p/30 FPS.`);
+      let peak=0;
+      for(let k=0;k<audio.numberOfChannels;k++){
+        const a=audio.getChannelData(k);
+        for(let n=0;n<a.length;n++)peak=Math.max(peak,Math.abs(a[n]));
+      }
+      if(peak<.0001)throw Error('Audio ekspor senyap. File tidak diunduh. Pastikan lagu sumber bisa diputar, lalu coba WebM.');
+      return audio.duration;
+    }finally{await decoder.close().catch(()=>{});}
+  }
+  async function validateVideo(blob,expected){
+    const v=document.createElement('video');const url=URL.createObjectURL(blob);
+    v.preload='metadata';v.muted=true;
+    try{
+      return await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>done(Error('Metadata video tidak terbaca.')),12000);
+        function done(err,value){clearTimeout(timer);v.onloadedmetadata=v.onerror=null;err?reject(err):resolve(value);}
+        v.onerror=()=>done(Error('Video ekspor tidak bisa dibuka oleh browser.'));
+        v.onloadedmetadata=()=>{
+          if(!v.videoWidth||!v.videoHeight)return done(Error('Track video tidak valid.'));
+          if(Number.isFinite(v.duration)&&v.duration<expected-Math.max(.5,expected*.04))return done(Error('Durasi video terlalu pendek: '+v.duration.toFixed(2)+' detik.'));
+          done(null,`${v.videoWidth}×${v.videoHeight}`);
+        };
+        v.src=url;
+      });
+    }finally{v.removeAttribute('src');v.load();URL.revokeObjectURL(url);}
+  }
+  async function complete(j){
+    if(j.done)return;j.done=true;j.running=false;recording=false;
+    try{
+      if(j.error||cancelled)throw Error(j.error||'Ekspor dibatalkan.');
+      progress(96,'Validasi');msg('Memeriksa durasi dan audio hasil ekspor…');
+      const blob=new Blob(j.chunks,{type:j.rec.mimeType||j.mime});
+      if(!blob.size)throw Error('File video kosong.');
+      const dims=await validateVideo(blob,j.length);
+      const audioLength=j.withAudio?await validateAudio(blob,j.length):null;
+      if(j.error||cancelled)throw Error(j.error||'Ekspor dibatalkan.');
+      if(outputURL)URL.revokeObjectURL(outputURL);
+      outputURL=URL.createObjectURL(blob);
+      const ext=blob.type.includes('mp4')?'mp4':'webm', a=el('download');
+      a.href=outputURL;a.download=`lyric-studio-v83-${j.res}p-${j.fps}fps.${ext}`;
+      a.textContent=`↓ Download ${ext.toUpperCase()} (${(blob.size/1e6).toFixed(1)} MB)`;
+      a.style.display='inline-block';
+      progress(100,'Selesai');msg(`Validasi lolos · ${dims} · ${audioLength===null?'tanpa audio (tidak ada lagu)': 'audio '+audioLength.toFixed(2)+' s'} · ${ext.toUpperCase()}. Klik Download.`);
+    }catch(err){progress(0,'Gagal');msg(err.message);}
+    finally{j.chunks.length=0;cleanup(j);}
+  }
+  go.onclick=async()=>{
+    if(job||recording||syncBusy||go.disabled)return;
+    if(!window.MediaRecorder||!c.captureStream){msg('Browser tidak mendukung ekspor video.');return;}
+    if(el('file').files.length&&!hasAudio){msg('Audio belum siap atau gagal dibaca. Upload ulang dan tes preview.');return;}
+    const res=val('quality'),fps=val('fps'),length=Math.min(duration(),hasAudio?A.duration-offset():duration());
+    const bitrate=el('v80Bitrate').value==='custom'?clamp(val('v80Mbps')||12,1,80):Math.min(80,({720:6,1080:12,1440:22,2160:40}[res]||6)*Math.max(.65,fps/30*.85));
+    const audio=val('v80Audio')*1000||192000, estimate=(bitrate+(hasAudio?audio/1e6:0))*length/8;
+    if(!Number.isFinite(length)||length<.15){msg('Durasi atau offset tidak valid.');return;}
+    if(estimate>500||((res>=1440||estimate>160)&&!el('v80Large').checked)){msg('Ekspor terlalu besar. Turunkan resolusi/bitrate atau aktifkan izin ekspor besar.');return;}
+    const codecs=candidates(el('format').value);
+    if(!codecs.length){msg('Codec eksplisit tidak tersedia. Pilih WebM.');return;}
+    const j={res,fps,length,withAudio:hasAudio,oldCap:el('v80PreviewFps').value,chunks:[],bytes:0,frames:0,ui:0,running:false,error:null};
+    job=j;cancelled=false;lock(true);el('cancel').disabled=false;el('download').style.display='none';progress(0,'Menyiapkan');
+    try{
+      stop();parse();clipEnd=length;
+      if(j.withAudio){
+        await audioSetup();
+        if(ac.state!=='running')throw Error('AudioContext belum aktif. Coba preview lalu ekspor.');
+        // New independent output per job, without clone() or stopping the shared destination.
+        j.destination=ac.createMediaStreamDestination();
+        analyser.connect(j.destination);
+        j.audioTrack=j.destination.stream.getAudioTracks()[0];
+        if(!j.audioTrack||j.audioTrack.readyState!=='live')throw Error('Track audio tidak aktif.');
+      }
+      if(analysisPromise&&analysisState==='loading')await analysisPromise;
+      if(j.error||document.hidden)throw Error(j.error||'Tab tidak aktif.');
+      el('v80PreviewFps').value='60';resizeCanvas(res);
+      const long=Math.round(res*16/9/2)*2;
+      const landscape=el('orientation').value==='landscape';
+      if(c.width!==(landscape?long:res))c.width=landscape?long:res;
+      if(c.height!==(landscape?res:long))c.height=landscape?res:long;
+      await new Promise(resolve=>requestAnimationFrame(resolve));
+      if(j.error)throw Error(j.error);
+      j.stream=c.captureStream(0);j.track=j.stream.getVideoTracks()[0];j.manual=typeof j.track?.requestFrame==='function';
+      if(!j.manual){j.track?.stop();j.stream=c.captureStream(fps);j.track=j.stream.getVideoTracks()[0];}
+      if(j.audioTrack)j.stream.addTrack(j.audioTrack);
+      for(const mime of codecs){try{j.rec=new MediaRecorder(j.stream,{mimeType:mime,videoBitsPerSecond:Math.round(bitrate*1e6),audioBitsPerSecond:audio});j.mime=mime;break;}catch{}}
+      if(!j.rec)throw Error('Encoder tidak bisa dimulai. Coba WebM atau 720p/30 FPS.');
+      rec=j.rec;
+      rec.ondataavailable=e=>{if(e.data.size){j.bytes+=e.data.size;if(j.bytes>500e6){abort('Batas memori ekspor tercapai.');return;}j.chunks.push(e.data);}};
+      rec.onstop=()=>complete(j);
+      rec.onerror=e=>{abort('Encoder gagal: '+(e.error?.message||'coba 720p/30 FPS'));if(rec.state==='inactive')complete(j);};
+      if(j.error)throw Error(j.error);
+      recording=true;j.running=true;j.clock=performance.now();
+      rec.start(1000);if(j.manual)j.track.requestFrame();
+      await start(0);
+      if(j.error){pause();return;}
+      msg('Merekam dengan jalur audio baru. Biarkan layar tetap menyala.');
+    }catch(err){j.error=j.error||err.message;cancelled=true;if(j.rec&&j.rec.state!=='inactive')finish();else{progress(0,'Gagal');msg(j.error);cleanup(j);}}
+  };
+  el('cancel').onclick=()=>abort('Ekspor dibatalkan.');
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&job&&!job.done)abort('Ekspor dihentikan karena tab tidak aktif.');});
+  document.title='Coding Lyric Studio V8.3';
+  const sub=document.querySelector('header small');if(sub)sub.textContent='V8.3 · Audio Safe Export';
+})();
+</script>
 </body>
 </html>
 
